@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Reseller Control Portal - Flow Studio Ultra</title>
+  <link rel="icon" type="image/png" id="siteFavicon" href="https://i.ibb.co.com/NnssXTJY/Photoshop-Extension-Image.png">
+  
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+
+  <style>
+    ::-webkit-scrollbar { width: 4px; height: 4px; }
+    ::-webkit-scrollbar-track { background: #09090b; }
+    ::-webkit-scrollbar-thumb { background: #27272a; border-radius: 4px; }
+  </style>
+</head>
+<body class="bg-[#09090b] text-zinc-200 min-h-screen flex flex-col font-sans select-none overflow-x-hidden">
+
+  <!-- RESELLER LOGIN SCREEN -->
+  <div id="reseller-auth-screen" class="fixed inset-0 z-50 bg-[#060608] flex items-center justify-center p-4">
+    <div class="w-full max-w-sm bg-[#151519] border border-[#27272f] p-6 sm:p-8 rounded-3xl shadow-2xl flex flex-col items-center">
+      <div id="res-brand-logo" class="w-11 h-11 rounded-2xl bg-pink-500/10 border border-pink-500/30 flex items-center justify-center mb-3 text-pink-400 overflow-hidden">
+        <i data-lucide="briefcase" class="w-5 h-5"></i>
+      </div>
+      <h2 id="res-brand-title" class="text-base sm:text-lg font-bold text-white tracking-wide">Reseller Control Portal</h2>
+      <p class="text-xs text-zinc-400 mb-5 text-center">Authorized Partner & Client Management</p>
+
+      <form id="reseller-login-form" class="w-full space-y-4">
+        <div>
+          <label class="block text-xs font-medium text-zinc-400 mb-1">Reseller Email</label>
+          <input type="email" id="reseller-login-email" required placeholder="reseller@gmail.com"
+            class="w-full bg-[#0a0a0c] border border-zinc-800 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-pink-500/60">
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium text-zinc-400 mb-1">Password</label>
+          <div class="relative">
+            <input type="password" id="reseller-login-password" required placeholder="••••••••"
+              class="w-full bg-[#0a0a0c] border border-zinc-800 rounded-xl px-3.5 py-2.5 pr-10 text-sm text-white focus:outline-none focus:border-pink-500/60">
+            <button type="button" onclick="toggleResellerPass()" class="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white">
+              <i id="res-eye-icon" data-lucide="eye" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+
+        <div id="reseller-login-error" class="hidden text-xs text-red-400 bg-red-950/40 border border-red-900/50 p-2.5 rounded-lg text-center leading-relaxed"></div>
+
+        <button type="submit"
+          class="w-full py-2.5 bg-pink-600 hover:bg-pink-500 text-white font-semibold text-sm rounded-xl transition flex items-center justify-center space-x-2 shadow-lg">
+          <span>Access Reseller Panel</span>
+          <i data-lucide="arrow-right" class="w-4 h-4"></i>
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- RESELLER MAIN DASHBOARD -->
+  <div id="reseller-main-app" class="hidden flex-1 flex flex-col lg:flex-row w-full h-screen overflow-hidden relative">
+    
+    <!-- Mobile Top Header -->
+    <div class="lg:hidden flex items-center justify-between bg-[#0f0f13] border-b border-[#27272f] px-4 py-3 shrink-0 z-30">
+      <div class="flex items-center space-x-2.5">
+        <div class="w-7 h-7 rounded-lg bg-pink-500/10 border border-pink-500/30 flex items-center justify-center text-pink-400">
+          <i data-lucide="briefcase" class="w-4 h-4"></i>
+        </div>
+        <div>
+          <div class="font-bold text-xs text-white">Reseller Portal</div>
+          <div id="res-wallet-mob" class="text-[10px] text-amber-300 font-mono font-bold">0 Cr</div>
+        </div>
+      </div>
+      <button onclick="toggleMobileSidebar()" class="p-2 text-zinc-400 hover:text-white rounded-xl hover:bg-zinc-800 transition">
+        <i data-lucide="menu" class="w-5 h-5"></i>
+      </button>
+    </div>
+
+    <div id="sidebar-backdrop" onclick="toggleMobileSidebar()" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-40 hidden lg:hidden"></div>
+
+    <!-- Sidebar -->
+    <aside id="reseller-sidebar" class="fixed lg:static inset-y-0 left-0 z-50 w-64 border-r border-[#27272f] bg-[#0f0f13] flex flex-col justify-between p-4 shrink-0 transform -translate-x-full lg:translate-x-0 transition-transform duration-200">
+      <div class="space-y-6">
+        <div class="flex items-center justify-between px-2 pt-1">
+          <div class="flex items-center space-x-3">
+            <div class="w-8 h-8 rounded-lg bg-pink-500/10 border border-pink-500/30 flex items-center justify-center text-pink-400">
+              <i data-lucide="briefcase" class="w-4 h-4"></i>
+            </div>
+            <div>
+              <div id="side-site-title" class="font-bold text-sm text-white leading-tight">Flow Studio</div>
+              <div class="text-[10px] text-pink-400 font-mono">PARTNER PANEL</div>
+            </div>
+          </div>
+          <button onclick="toggleMobileSidebar()" class="lg:hidden p-1 text-zinc-400 hover:text-white">
+            <i data-lucide="x" class="w-5 h-5"></i>
+          </button>
+        </div>
+
+        <!-- Wallet Box -->
+        <div class="bg-[#151519] border border-amber-500/25 rounded-2xl p-3.5 space-y-1">
+          <div class="text-[10px] text-zinc-400 uppercase tracking-wider font-semibold">My Credit Wallet</div>
+          <div id="side-wallet-balance" class="text-xl font-bold text-amber-300 font-mono">0 Cr</div>
+          <div id="side-reseller-email" class="text-[11px] text-zinc-500 truncate">partner@gmail.com</div>
+        </div>
+
+        <nav class="space-y-1">
+          <button class="w-full flex items-center space-x-3 px-3 py-2.5 rounded-xl bg-[#2a2a34] text-white text-xs font-medium">
+            <i data-lucide="users" class="w-4 h-4 text-emerald-400"></i>
+            <span>My Customers</span>
+          </button>
+        </nav>
+      </div>
+
+      <div class="pt-3 border-t border-zinc-800">
+        <button type="button" onclick="handleResellerLogout()" class="w-full flex items-center space-x-2 px-3 py-2 rounded-xl text-red-400 hover:bg-red-950/20 text-xs font-medium transition">
+          <i data-lucide="log-out" class="w-4 h-4"></i>
+          <span>Sign Out</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="flex-1 flex flex-col h-full bg-[#09090b] overflow-y-auto">
+      <header class="h-14 sm:h-16 border-b border-[#27272f] px-4 sm:px-8 flex items-center justify-between sticky top-0 bg-[#09090b]/80 backdrop-blur z-20">
+        <h1 class="text-xs sm:text-sm font-semibold text-white truncate">My Client Subscriptions</h1>
+        <div class="flex items-center space-x-2 shrink-0">
+          <span class="px-2.5 py-1 rounded-full bg-amber-500/10 border border-amber-500/30 text-[11px] font-mono text-amber-300 font-bold" id="top-wallet-pill">Wallet: 0 Cr</span>
+        </div>
+      </header>
+
+      <div class="p-4 sm:p-8 max-w-6xl w-full mx-auto space-y-5">
+
+        <!-- KPI Stats -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
+          <div class="bg-[#151519] border border-[#27272f] p-4 rounded-2xl">
+            <div class="text-[11px] text-zinc-400">Wallet Balance</div>
+            <div id="kpi-wallet" class="text-lg sm:text-xl font-bold text-amber-300 font-mono mt-1">0 Cr</div>
+          </div>
+          <div class="bg-[#151519] border border-[#27272f] p-4 rounded-2xl">
+            <div class="text-[11px] text-zinc-400">Total Clients</div>
+            <div id="kpi-total" class="text-lg sm:text-xl font-bold text-white mt-1">0</div>
+          </div>
+          <div class="bg-[#151519] border border-[#27272f] p-4 rounded-2xl">
+            <div class="text-[11px] text-zinc-400">Active Clients</div>
+            <div id="kpi-active" class="text-lg sm:text-xl font-bold text-emerald-400 mt-1">0</div>
+          </div>
+          <div class="bg-[#151519] border border-[#27272f] p-4 rounded-2xl">
+            <div class="text-[11px] text-zinc-400">Expired / Blocked</div>
+            <div id="kpi-expired" class="text-lg sm:text-xl font-bold text-red-400 mt-1">0</div>
+          </div>
+        </div>
+
+        <!-- Search & Add Client Bar -->
+        <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-[#151519] p-3.5 sm:p-4 rounded-2xl border border-[#27272f]">
+          <div class="relative w-full sm:w-72">
+            <i data-lucide="search" class="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500"></i>
+            <input type="text" id="search-my-users" placeholder="Search my customer email..." 
+              class="w-full bg-[#0a0a0c] border border-zinc-800 rounded-xl pl-9 pr-3 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-zinc-500">
+          </div>
+
+          <button onclick="openCreateClientModal()" 
+            class="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-semibold rounded-xl transition flex items-center justify-center space-x-2 shadow-lg">
+            <i data-lucide="user-plus" class="w-4 h-4"></i>
+            <span>Create Customer Account</span>
+          </button>
+        </div>
+
+        <!-- My Customers Table -->
+        <div class="bg-[#151519] border border-[#27272f] rounded-2xl overflow-x-auto shadow-xl">
+          <table class="w-full text-left text-xs min-w-[720px]">
+            <thead class="bg-[#101013] border-b border-[#27272f] text-zinc-400 uppercase tracking-wider font-semibold">
+              <tr>
+                <th class="py-3 px-4">Customer Email</th>
+                <th class="py-3 px-4">Password</th>
+                <th class="py-3 px-4">Model & Credits</th>
+                <th class="py-3 px-4">Devices</th>
+                <th class="py-3 px-4">Validity</th>
+                <th class="py-3 px-4 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="my-users-tbody" class="divide-y divide-[#27272f] text-zinc-300"></tbody>
+          </table>
+        </div>
+
+      </div>
+    </main>
+  </div>
+
+  <!-- MODAL: CREATE / EDIT MY CUSTOMER -->
+  <div id="client-modal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div class="w-full max-w-sm sm:max-w-md bg-[#151519] border border-[#27272f] p-5 sm:p-6 rounded-3xl shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between pb-2 border-b border-zinc-800">
+        <h3 id="client-modal-title" class="text-sm font-semibold text-white">Create New Customer</h3>
+        <button type="button" onclick="closeClientModal()" class="text-zinc-500 hover:text-white"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+
+      <form id="client-form" class="space-y-3">
+        <input type="hidden" id="edit-client-id">
+        <div>
+          <label class="block text-xs text-zinc-400 mb-1">Customer Email</label>
+          <input type="email" id="client-email" required placeholder="customer@gmail.com" class="w-full bg-[#0a0a0c] border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none">
+        </div>
+        <div>
+          <label class="block text-xs text-zinc-400 mb-1">Password</label>
+          <input type="text" id="client-password" required placeholder="123456" class="w-full bg-[#0a0a0c] border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none">
+        </div>
+        <div>
+          <label class="block text-xs text-purple-400 font-medium mb-1">Assigned AI Model</label>
+          <select id="client-model" class="w-full bg-[#0a0a0c] border border-zinc-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none"></select>
+        </div>
+        <div>
+          <label class="block text-xs text-amber-300 font-medium mb-1">Expiry Date</label>
+          <input type="date" id="client-expiry" required class="w-full bg-[#0a0a0c] border border-zinc-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none">
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" onclick="addClientDays(7)" class="py-1.5 bg-zinc-800 text-zinc-300 text-[11px] rounded-lg">+7 Days</button>
+          <button type="button" onclick="addClientDays(30)" class="py-1.5 bg-zinc-800 text-zinc-300 text-[11px] rounded-lg">+30 Days</button>
+        </div>
+        <div id="initial-credits-wrap">
+          <label class="block text-xs text-zinc-400 mb-1">Assign Credits (আপনার ওয়ালেট থেকে কাটা যাবে)</label>
+          <input type="number" id="client-credits" value="500" min="10" required class="w-full bg-[#0a0a0c] border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none">
+        </div>
+        <div class="pt-2 flex justify-end space-x-2">
+          <button type="button" onclick="closeClientModal()" class="px-4 py-2 bg-zinc-800 text-zinc-300 text-xs rounded-xl">Cancel</button>
+          <button type="submit" class="px-4 py-2 bg-emerald-500 text-black text-xs font-semibold rounded-xl">Save Customer</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: TOP-UP CUSTOMER CREDITS FROM RESELLER WALLET -->
+  <div id="topup-modal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div class="w-full max-w-sm bg-[#151519] border border-[#27272f] p-6 rounded-3xl shadow-2xl space-y-4">
+      <div class="flex items-center justify-between pb-2 border-b border-zinc-800">
+        <h3 class="text-sm font-bold text-white">Top-Up Customer Credits</h3>
+        <button type="button" onclick="closeTopupModal()" class="text-zinc-500 hover:text-white"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <p id="topup-desc" class="text-xs text-zinc-400"></p>
+      <input type="hidden" id="topup-uid">
+      <div>
+        <label class="block text-xs text-zinc-400 mb-1">Credits to Transfer</label>
+        <input type="number" id="topup-amount" value="500" min="10" class="w-full bg-[#0a0a0c] border border-zinc-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none">
+      </div>
+      <div class="grid grid-cols-3 gap-2">
+        <button type="button" onclick="document.getElementById('topup-amount').value = 500" class="py-1.5 bg-zinc-800 text-zinc-300 text-[11px] rounded-lg">+500 Cr</button>
+        <button type="button" onclick="document.getElementById('topup-amount').value = 1000" class="py-1.5 bg-zinc-800 text-zinc-300 text-[11px] rounded-lg">+1,000 Cr</button>
+        <button type="button" onclick="document.getElementById('topup-amount').value = 2000" class="py-1.5 bg-zinc-800 text-zinc-300 text-[11px] rounded-lg">+2,000 Cr</button>
+      </div>
+      <div class="pt-2 flex justify-end space-x-2">
+        <button type="button" onclick="closeTopupModal()" class="px-4 py-2 bg-zinc-800 text-zinc-300 text-xs rounded-xl">Cancel</button>
+        <button type="button" onclick="confirmTopupTransfer()" class="px-4 py-2 bg-amber-500 text-black text-xs font-semibold rounded-xl">Transfer Credits</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- CONFIRM MODAL -->
+  <div id="confirm-modal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div class="w-full max-w-sm bg-[#151519] border border-[#27272f] p-6 rounded-3xl shadow-2xl space-y-4">
+      <h3 id="conf-title" class="text-sm font-bold text-white">Confirm</h3>
+      <p id="conf-desc" class="text-xs text-zinc-400 leading-relaxed"></p>
+      <div class="flex justify-end space-x-2 pt-2">
+        <button type="button" onclick="closeConf()" class="px-4 py-2 bg-zinc-800 text-zinc-300 text-xs rounded-xl">Cancel</button>
+        <button type="button" id="conf-yes" class="px-4 py-2 bg-cyan-500 text-black font-semibold text-xs rounded-xl">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="fixed bottom-5 right-5 z-50 bg-emerald-500 text-black font-semibold text-xs px-4 py-2.5 rounded-xl shadow-2xl transform translate-y-12 opacity-0 transition-all duration-300">
+    <span id="toast-msg">Success!</span>
+  </div>
+
+  <script>
+    const firebaseConfig = {
+      apiKey: "AIzaSyDdtiWw6gzYFqSyuq2-ufFzmJ1PZyL2bCE",
+      authDomain: "flow-studio-a283b.firebaseapp.com",
+      projectId: "flow-studio-a283b",
+      storageBucket: "flow-studio-a283b.firebasestorage.app",
+      messagingSenderId: "539719108009",
+      appId: "1:539719108009:web:b5978cbb311019703d30b8",
+      measurementId: "G-CT21P2M6XY"
+    };
+
+    if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
+    const db = firebase.firestore();
+
+    function renderIcons() { try { if (window.lucide) lucide.createIcons(); } catch(e){} }
+
+    function showToast(msg, isError = false) {
+      const t = document.getElementById('toast');
+      document.getElementById('toast-msg').textContent = msg;
+      t.className = `fixed bottom-5 right-5 z-50 ${isError ? 'bg-red-500 text-white' : 'bg-emerald-500 text-black'} font-semibold text-xs px-4 py-2.5 rounded-xl shadow-2xl transform translate-y-0 opacity-100 transition-all duration-300`;
+      setTimeout(() => {
+        t.classList.replace('translate-y-0', 'translate-y-12');
+        t.classList.replace('opacity-100', 'opacity-0');
+      }, 3200);
+    }
+
+    function openConf(title, desc, onYes) {
+      document.getElementById('conf-title').textContent = title;
+      document.getElementById('conf-desc').textContent = desc;
+      const btn = document.getElementById('conf-yes');
+      const next = btn.cloneNode(true);
+      btn.parentNode.replaceChild(next, btn);
+      next.addEventListener('click', async () => {
+        closeConf();
+        await onYes();
+      });
+      document.getElementById('confirm-modal').classList.replace('hidden', 'flex');
+    }
+    function closeConf() {
+      document.getElementById('confirm-modal').classList.replace('flex', 'hidden');
+    }
+
+    function toggleResellerPass() {
+      const p = document.getElementById('reseller-login-password');
+      const icon = document.getElementById('res-eye-icon');
+      p.type = p.type === 'password' ? 'text' : 'password';
+      icon.setAttribute('data-lucide', p.type === 'password' ? 'eye' : 'eye-off');
+      renderIcons();
+    }
+
+    function toggleMobileSidebar() {
+      const sb = document.getElementById('reseller-sidebar');
+      const bd = document.getElementById('sidebar-backdrop');
+      const isClosed = sb.classList.contains('-translate-x-full');
+      sb.classList.toggle('-translate-x-full', !isClosed);
+      bd.classList.toggle('hidden', !isClosed);
+    }
+
+    /* Dynamic Branding Sync */
+    db.collection('settings').doc('site_config').onSnapshot(doc => {
+      if (!doc.exists) return;
+      const cfg = doc.data() || {};
+      if (cfg.siteName) {
+        document.title = `Reseller Panel - ${cfg.siteName}`;
+        document.getElementById('side-site-title').textContent = cfg.siteName;
+      }
+      if (cfg.dockLogoUrl) {
+        document.getElementById('res-brand-logo').innerHTML = `<img src="${cfg.dockLogoUrl}" class="w-full h-full object-cover" alt="Logo">`;
+      }
+    });
+
+    let currentReseller = null;
+    let myClients = [];
+    let availableModels = [];
+    let unsubs = [];
+
+    function stopListeners() {
+      unsubs.forEach(u => { try { u(); } catch(e) {} });
+      unsubs = [];
+    }
+
+    function handleResellerLogout(reason) {
+      stopListeners();
+      sessionStorage.removeItem('flow_reseller_id');
+      sessionStorage.removeItem('flow_reseller_email');
+      currentReseller = null;
+
+      document.getElementById('reseller-main-app').classList.add('hidden');
+      document.getElementById('reseller-auth-screen').classList.remove('hidden');
+
+      const err = document.getElementById('reseller-login-error');
+      if (reason) {
+        err.textContent = reason;
+        err.classList.remove('hidden');
+      } else {
+        err.classList.add('hidden');
+      }
+      renderIcons();
+    }
+
+    async function checkResellerSession() {
+      const resId = sessionStorage.getItem('flow_reseller_id');
+      const resEmail = (sessionStorage.getItem('flow_reseller_email') || '').trim().toLowerCase();
+      if (!resId || !resEmail) return;
+
+      try {
+        const doc = await db.collection('moderators').doc(resId).get();
+        if (!doc.exists || doc.data().active === false || (doc.data().email || '').trim().toLowerCase() !== resEmail) {
+          handleResellerLogout("আপনার রিসেলার অ্যাকাউন্টটি ব্লক বা ডিলিট করা হয়েছে।");
+          return;
+        }
+        currentReseller = { id: doc.id, ...doc.data() };
+        startResellerDashboard();
+      } catch (e) {
+        handleResellerLogout();
+      }
+    }
+
+    document.getElementById('reseller-login-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const err = document.getElementById('reseller-login-error');
+      err.classList.add('hidden');
+
+      const email = document.getElementById('reseller-login-email').value.trim().toLowerCase();
+      const pass = document.getElementById('reseller-login-password').value.trim();
+
+      try {
+        const snap = await db.collection('moderators').get();
+        let matched = null;
+        snap.forEach(d => {
+          const data = d.data() || {};
+          if ((data.email || '').trim().toLowerCase() === email && data.password === pass) {
+            matched = { id: d.id, ...data };
+          }
+        });
+
+        if (!matched) {
+          err.textContent = "ভুল রিসেলার ইমেইল বা পাসওয়ার্ড!";
+          err.classList.remove('hidden');
+          return;
+        }
+        if (matched.active === false) {
+          err.textContent = "আপনার রিসেলার অ্যাকাউন্টটি সাময়িক স্থগিত করা হয়েছে।";
+          err.classList.remove('hidden');
+          return;
+        }
+
+        sessionStorage.setItem('flow_reseller_id', matched.id);
+        sessionStorage.setItem('flow_reseller_email', matched.email);
+        currentReseller = matched;
+        startResellerDashboard();
+      } catch (loginErr) {
+        err.textContent = "সার্ভার সংযোগ ত্রুটি হয়েছে।";
+        err.classList.remove('hidden');
+      }
+    });
+
+    function startResellerDashboard() {
+      stopListeners();
+      document.getElementById('reseller-auth-screen').classList.add('hidden');
+      document.getElementById('reseller-main-app').classList.remove('hidden');
+      document.getElementById('side-reseller-email').textContent = currentReseller.email;
+
+      // 1. Live Wallet & Status Watchdog
+      unsubs.push(db.collection('moderators').doc(currentReseller.id).onSnapshot(snap => {
+        if (!snap.exists || snap.data().active === false) {
+          handleResellerLogout("সুপার অ্যাডমিন আপনার রিসেলার অ্যাক্সেস বন্ধ করেছেন।");
+          return;
+        }
+        currentReseller = { id: snap.id, ...snap.data() };
+        updateWalletDisplay();
+      }));
+
+      // 2. Strict Data Isolation: Only load customers created by THIS reseller
+      unsubs.push(db.collection('users').where('createdBy', '==', currentReseller.id).onSnapshot(snap => {
+        myClients = [];
+        snap.forEach(d => myClients.push({ id: d.id, ...d.data() }));
+        renderMyClients(document.getElementById('search-my-users').value);
+      }));
+
+      // 3. Active Models List
+      unsubs.push(db.collection('models').onSnapshot(snap => {
+        availableModels = [];
+        snap.forEach(d => {
+          const m = d.data();
+          if (m.active !== false) availableModels.push({ docId: d.id, ...m });
+        });
+        populateModelSelect();
+      }));
+
+      updateWalletDisplay();
+      renderIcons();
+    }
+
+    function updateWalletDisplay() {
+      const bal = Number(currentReseller?.walletCredits ?? 0);
+      const formatted = `${bal.toLocaleString()} Cr`;
+      document.getElementById('side-wallet-balance').textContent = formatted;
+      document.getElementById('top-wallet-pill').textContent = `Wallet: ${formatted}`;
+      document.getElementById('res-wallet-mob').textContent = formatted;
+      document.getElementById('kpi-wallet').textContent = formatted;
+    }
+
+    function populateModelSelect() {
+      const sel = document.getElementById('client-model');
+      if (!sel) return;
+      sel.innerHTML = availableModels.map(m => `<option value="${m.name}">${m.name}</option>`).join('') ||
+        `<option value="Veo 3.1 Fast">Veo 3.1 Fast</option>`;
+    }
+
+    function calcValidity(expStr) {
+      if (!expStr) return { text: 'Lifetime', expired: false };
+      const diff = new Date(expStr) - new Date();
+      if (diff <= 0) return { text: 'Expired', expired: true };
+      return { text: `${Math.ceil(diff / (1000 * 60 * 60 * 24))}d Left`, expired: false };
+    }
+
+    function renderMyClients(filter = '') {
+      const tbody = document.getElementById('my-users-tbody');
+      tbody.innerHTML = '';
+
+      let activeCount = 0;
+      let expiredCount = 0;
+
+      myClients.forEach(c => {
+        const v = calcValidity(c.expiryDate);
+        if (c.active === false || v.expired) expiredCount++;
+        else activeCount++;
+      });
+
+      document.getElementById('kpi-total').textContent = myClients.length;
+      document.getElementById('kpi-active').textContent = activeCount;
+      document.getElementById('kpi-expired').textContent = expiredCount;
+
+      const filtered = myClients.filter(c => (c.email || '').toLowerCase().includes((filter || '').toLowerCase()));
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" class="p-6 text-center text-zinc-500">কোনো কাস্টমার পাওয়া যায়নি। নতুন কাস্টমার তৈরি করতে "Create Customer Account" বাটনে ক্লিক করুন।</td></tr>`;
+        return;
+      }
+
+      filtered.forEach(c => {
+        const v = calcValidity(c.expiryDate);
+        const devs = (c.activeDevices || []).length;
+        const isBlocked = c.active === false;
+
+        const tr = document.createElement('tr');
+        tr.className = "hover:bg-zinc-900/40 transition";
+        tr.innerHTML = `
+          <td class="py-3 px-4 font-medium text-white">${c.email}</td>
+          <td class="py-3 px-4 font-mono text-zinc-400">${c.password}</td>
+          <td class="py-3 px-4">
+            <div class="text-purple-400 font-medium">${c.assignedModel || 'Veo 3.1'}</div>
+            <div class="text-[11px] text-amber-300 font-mono">${(c.credits ?? 0).toLocaleString()} Cr</div>
+          </td>
+          <td class="py-3 px-4 font-mono text-zinc-300">${devs}/2 Linked</td>
+          <td class="py-3 px-4">
+            <div class="text-[11px] text-zinc-400 font-mono">${c.expiryDate || 'N/A'}</div>
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${isBlocked || v.expired ? 'bg-red-950 text-red-400 border border-red-900' : 'bg-emerald-950 text-emerald-400 border border-emerald-900'}">
+              ${isBlocked ? 'Blocked' : v.text}
+            </span>
+          </td>
+          <td class="py-3 px-4 text-right space-x-1.5 whitespace-nowrap">
+            <button onclick="openTopupModal('${c.id}')" class="px-2 py-1 bg-amber-500/20 hover:bg-amber-500 text-amber-300 hover:text-black border border-amber-500/40 rounded-lg text-[11px] font-semibold transition" title="Top-Up Credits">+Cr</button>
+            <button onclick="resetClientDevices('${c.id}')" class="p-1.5 text-zinc-400 hover:text-cyan-400" title="Reset 2-Device Lock"><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i></button>
+            <button onclick="openEditClientModal('${c.id}')" class="p-1.5 text-zinc-400 hover:text-white" title="Edit Password / Validity"><i data-lucide="edit-2" class="w-3.5 h-3.5"></i></button>
+            <button onclick="toggleClientStatus('${c.id}', ${!isBlocked})" class="p-1.5 text-zinc-400 hover:text-yellow-400" title="Block / Unblock"><i data-lucide="power" class="w-3.5 h-3.5"></i></button>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+      renderIcons();
+    }
+
+    document.getElementById('search-my-users').addEventListener('input', e => renderMyClients(e.target.value));
+
+    function openCreateClientModal() {
+      document.getElementById('client-modal-title').textContent = 'Create New Customer';
+      document.getElementById('edit-client-id').value = '';
+      document.getElementById('client-form').reset();
+      document.getElementById('client-email').disabled = false;
+      document.getElementById('initial-credits-wrap').classList.remove('hidden');
+      document.getElementById('client-credits').value = 500;
+      populateModelSelect();
+
+      const nextMonth = new Date();
+      nextMonth.setDate(nextMonth.getDate() + 30);
+      document.getElementById('client-expiry').value = nextMonth.toISOString().split('T')[0];
+
+      document.getElementById('client-modal').classList.replace('hidden', 'flex');
+      renderIcons();
+    }
+
+    function openEditClientModal(uid) {
+      const c = myClients.find(x => x.id === uid);
+      if (!c) return;
+      populateModelSelect();
+      document.getElementById('client-modal-title').textContent = 'Edit Customer';
+      document.getElementById('edit-client-id').value = c.id;
+      document.getElementById('client-email').value = c.email;
+      document.getElementById('client-email').disabled = true;
+      document.getElementById('client-password').value = c.password;
+      document.getElementById('client-model').value = c.assignedModel || '';
+      document.getElementById('client-expiry').value = c.expiryDate || '';
+      document.getElementById('initial-credits-wrap').classList.add('hidden');
+
+      document.getElementById('client-modal').classList.replace('hidden', 'flex');
+      renderIcons();
+    }
+
+    function closeClientModal() {
+      document.getElementById('client-modal').classList.replace('flex', 'hidden');
+    }
+
+    function addClientDays(days) {
+      const inp = document.getElementById('client-expiry');
+      const base = inp.value ? new Date(inp.value) : new Date();
+      base.setDate(base.getDate() + days);
+      inp.value = base.toISOString().split('T')[0];
+    }
+
+    document.getElementById('client-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const editId = document.getElementById('edit-client-id').value;
+      const email = document.getElementById('client-email').value.trim().toLowerCase();
+      const password = document.getElementById('client-password').value.trim();
+      const assignedModel = document.getElementById('client-model').value;
+      const expiryDate = document.getElementById('client-expiry').value;
+
+      if (editId) {
+        const target = myClients.find(x => x.id === editId);
+        if (!target) return;
+        await db.collection('users').doc(editId).update({
+          password,
+          assignedModel,
+          expiryDate
+        });
+        closeClientModal();
+        showToast("কাস্টমার তথ্য আপডেট হয়েছে!");
+        return;
+      }
+
+      const assignCredits = Number(document.getElementById('client-credits').value || 0);
+      const walletBal = Number(currentReseller?.walletCredits ?? 0);
+
+      if (assignCredits <= 0) {
+        showToast("সঠিক ক্রেডিট পরিমাণ লিখুন!", true);
+        return;
+      }
+      if (walletBal < assignCredits) {
+        showToast("আপনার ওয়ালেটে পর্যাপ্ত ক্রেডিট নেই! অ্যাডমিনের সাথে যোগাযোগ করুন।", true);
+        return;
+      }
+
+      // Check duplicate email across all users
+      const dupSnap = await db.collection('users').where('email', '==', email).get();
+      if (!dupSnap.empty) {
+        showToast("এই ইমেইল দিয়ে ইতিমধ্যে একটি অ্যাকাউন্ট তৈরি আছে!", true);
+        return;
+      }
+
+      // Deduct from reseller wallet & create customer
+      await db.collection('moderators').doc(currentReseller.id).update({
+        walletCredits: walletBal - assignCredits
+      });
+
+      await db.collection('users').add({
+        email,
+        password,
+        assignedModel,
+        expiryDate,
+        credits: assignCredits,
+        active: true,
+        activeDevices: [],
+        createdBy: currentReseller.id,
+        createdByEmail: currentReseller.email,
+        createdAt: firebase.firestore.FieldValue.serverTimestamp()
+      });
+
+      closeClientModal();
+      showToast(`নতুন কাস্টমার তৈরি হয়েছে (${assignCredits} Cr কাটা হয়েছে)!`);
+    });
+
+    function openTopupModal(uid) {
+      const c = myClients.find(x => x.id === uid);
+      if (!c) return;
+      document.getElementById('topup-uid').value = uid;
+      document.getElementById('topup-desc').textContent = `Customer: ${c.email} (Current: ${c.credits ?? 0} Cr) • Your Wallet: ${currentReseller.walletCredits ?? 0} Cr`;
+      document.getElementById('topup-amount').value = 500;
+      document.getElementById('topup-modal').classList.replace('hidden', 'flex');
+      renderIcons();
+    }
+    function closeTopupModal() {
+      document.getElementById('topup-modal').classList.replace('flex', 'hidden');
+    }
+
+    async function confirmTopupTransfer() {
+      const uid = document.getElementById('topup-uid').value;
+      const amount = Number(document.getElementById('topup-amount').value || 0);
+      const c = myClients.find(x => x.id === uid);
+      const walletBal = Number(currentReseller?.walletCredits ?? 0);
+
+      if (!c || amount <= 0) return;
+      if (walletBal < amount) {
+        showToast("আপনার ওয়ালেটে পর্যাপ্ত ক্রেডিট নেই!", true);
+        return;
+      }
+
+      await db.collection('moderators').doc(currentReseller.id).update({
+        walletCredits: walletBal - amount
+      });
+      await db.collection('users').doc(uid).update({
+        credits: Number(c.credits ?? 0) + amount
+      });
+
+      closeTopupModal();
+      showToast(`${c.email}-এ ${amount} Cr যোগ করা হয়েছে!`);
+    }
+
+    function resetClientDevices(uid) {
+      openConf("Reset 2-Device Lock?", "গ্রাহকের পুরনো ডিভাইস লক রিসেট করলে সে নতুন ডিভাইস থেকে লগইন করতে পারবে।", async () => {
+        await db.collection('users').doc(uid).update({
+          activeDevices: [],
+          assignedProjectUrl: ""
+        });
+        showToast("ডিভাইস সেশন রিসেট হয়েছে!");
+      });
+    }
+
+    async function toggleClientStatus(uid, nextActive) {
+      await db.collection('users').doc(uid).update({ active: nextActive });
+      showToast(nextActive ? "কাস্টমার আনব্লক হয়েছে!" : "কাস্টমার ব্লক করা হয়েছে!");
+    }
+
+    checkResellerSession();
+    renderIcons();
+  </script>
+</body>
+</html>
