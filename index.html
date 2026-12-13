@@ -4,7 +4,6 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Reseller Control Portal - Flow Studio Ultra</title>
-  <link rel="icon" type="image/png" id="siteFavicon" href="https://i.ibb.co.com/NnssXTJY/Photoshop-Extension-Image.png">
   
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/lucide@latest"></script>
@@ -15,6 +14,21 @@
     ::-webkit-scrollbar { width: 4px; height: 4px; }
     ::-webkit-scrollbar-track { background: #09090b; }
     ::-webkit-scrollbar-thumb { background: #27272a; border-radius: 4px; }
+    .pulse-border {
+      animation: borderPulse 2s infinite;
+    }
+    @keyframes borderPulse {
+      0%, 100% { border-color: rgba(245, 158, 11, 0.45); }
+      50% { border-color: rgba(239, 68, 68, 0.85); }
+    }
+    .checkout-glow {
+      background: radial-gradient(circle at top right, rgba(236, 72, 153, 0.12), transparent 55%),
+                  radial-gradient(circle at bottom left, rgba(16, 185, 129, 0.08), transparent 55%),
+                  #151519;
+    }
+    .receipt-card-bg {
+      background: linear-gradient(145deg, rgba(17, 24, 39, 0.95) 0%, rgba(15, 15, 22, 0.98) 100%);
+    }
   </style>
 </head>
 <body class="bg-[#09090b] text-zinc-200 min-h-screen flex flex-col font-sans select-none overflow-x-hidden">
@@ -26,7 +40,7 @@
         <i data-lucide="briefcase" class="w-5 h-5"></i>
       </div>
       <h2 id="res-brand-title" class="text-base sm:text-lg font-bold text-white tracking-wide">Reseller Control Portal</h2>
-      <p class="text-xs text-zinc-400 mb-5 text-center">Authorized Partner & Client Management</p>
+      <p class="text-xs text-zinc-400 mb-5 text-center">Regular · VIP 2 · VIP 3 Partner Management</p>
 
       <form id="reseller-login-form" class="w-full space-y-4">
         <div>
@@ -67,8 +81,10 @@
           <i data-lucide="briefcase" class="w-4 h-4"></i>
         </div>
         <div>
-          <div class="font-bold text-xs text-white">Reseller Portal</div>
-          <div id="res-wallet-mob" class="text-[10px] text-amber-300 font-mono font-bold">0 Cr</div>
+          <div class="font-bold text-xs text-white" id="mob-tier-title">Regular Panel</div>
+          <div class="flex items-center space-x-2 text-[10px] font-mono">
+            <span id="res-due-mob" class="text-emerald-400 font-bold">Due: ৳0</span>
+          </div>
         </div>
       </div>
       <button onclick="toggleMobileSidebar()" class="p-2 text-zinc-400 hover:text-white rounded-xl hover:bg-zinc-800 transition">
@@ -79,8 +95,8 @@
     <div id="sidebar-backdrop" onclick="toggleMobileSidebar()" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-40 hidden lg:hidden"></div>
 
     <!-- Sidebar -->
-    <aside id="reseller-sidebar" class="fixed lg:static inset-y-0 left-0 z-50 w-64 border-r border-[#27272f] bg-[#0f0f13] flex flex-col justify-between p-4 shrink-0 transform -translate-x-full lg:translate-x-0 transition-transform duration-200">
-      <div class="space-y-6">
+    <aside id="reseller-sidebar" class="fixed lg:static inset-y-0 left-0 z-50 w-64 border-r border-[#27272f] bg-[#0f0f13] flex flex-col justify-between p-4 shrink-0 transform -translate-x-full lg:translate-x-0 transition-transform duration-200 overflow-y-auto">
+      <div class="space-y-5">
         <div class="flex items-center justify-between px-2 pt-1">
           <div class="flex items-center space-x-3">
             <div class="w-8 h-8 rounded-lg bg-pink-500/10 border border-pink-500/30 flex items-center justify-center text-pink-400">
@@ -96,22 +112,68 @@
           </button>
         </div>
 
-        <!-- Wallet Box -->
-        <div class="bg-[#151519] border border-amber-500/25 rounded-2xl p-3.5 space-y-1">
-          <div class="text-[10px] text-zinc-400 uppercase tracking-wider font-semibold">My Credit Wallet</div>
-          <div id="side-wallet-balance" class="text-xl font-bold text-amber-300 font-mono">0 Cr</div>
-          <div id="side-reseller-email" class="text-[11px] text-zinc-500 truncate">partner@gmail.com</div>
+        <!-- Panel Tier & Due Status Card -->
+        <div class="bg-[#151519] border border-pink-500/25 rounded-2xl p-3.5 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-[10px] text-zinc-400 uppercase tracking-wider font-semibold">Panel Tier</span>
+            <span id="side-tier-badge" class="px-2 py-0.5 rounded-full bg-zinc-800 border border-zinc-700 text-[10px] font-bold text-zinc-200">REGULAR</span>
+          </div>
+          <div id="side-reseller-email" class="text-[11px] text-zinc-400 truncate">partner@gmail.com</div>
+
+          <div class="pt-2 border-t border-zinc-800/80 space-y-1.5 text-[11px]">
+            <div class="flex items-center justify-between">
+              <span class="text-zinc-400">Daily Account Limit:</span>
+              <span class="font-mono font-bold text-emerald-400">Unlimited ∞</span>
+            </div>
+            <div class="flex items-center justify-between">
+              <span class="text-zinc-400">Due Limit:</span>
+              <span id="side-due-limit" class="font-mono font-bold text-cyan-300">৳0 (Direct Pay)</span>
+            </div>
+            <div class="flex items-center justify-between">
+              <span class="text-zinc-400">Active Due:</span>
+              <span id="side-due-balance" class="font-mono font-bold text-emerald-400">৳0</span>
+            </div>
+          </div>
+
+          <button type="button" id="side-pay-due-btn" onclick="switchResellerTab('checkout')"
+            class="hidden w-full py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-300 text-[11px] font-semibold items-center justify-center space-x-1.5 transition">
+            <i data-lucide="credit-card" class="w-3.5 h-3.5"></i>
+            <span>Pay Due Now</span>
+          </button>
         </div>
 
-        <nav class="space-y-1">
-          <button class="w-full flex items-center space-x-3 px-3 py-2.5 rounded-xl bg-[#2a2a34] text-white text-xs font-medium">
-            <i data-lucide="users" class="w-4 h-4 text-emerald-400"></i>
-            <span>My Customers</span>
+        <!-- Navigation Menu -->
+        <nav class="space-y-1.5">
+          <button type="button" id="nav-btn-customers" onclick="switchResellerTab('customers')"
+            class="w-full flex items-center justify-between px-3 py-2.5 rounded-xl bg-[#2a2a34] text-white text-xs font-medium transition">
+            <span class="flex items-center space-x-3">
+              <i data-lucide="users" class="w-4 h-4 text-emerald-400"></i>
+              <span>Customers & Trials</span>
+            </span>
+            <span id="nav-badge-trials" class="px-1.5 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 text-[10px] font-mono">0</span>
+          </button>
+
+          <button type="button" id="nav-btn-due" onclick="switchResellerTab('due')"
+            class="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-zinc-400 hover:bg-[#1a1a22] hover:text-white text-xs font-medium transition">
+            <span class="flex items-center space-x-3">
+              <i data-lucide="shield-check" class="w-4 h-4 text-amber-400"></i>
+              <span>Tiers, Rates & 24h Rule</span>
+            </span>
+            <span id="nav-badge-due" class="hidden px-1.5 py-0.5 rounded-full bg-red-500/20 text-red-300 text-[10px] font-mono font-bold">DUE</span>
+          </button>
+
+          <button type="button" id="nav-btn-checkout" onclick="switchResellerTab('checkout')"
+            class="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-zinc-400 hover:bg-[#1a1a22] hover:text-white text-xs font-medium transition">
+            <span class="flex items-center space-x-3">
+              <i data-lucide="credit-card" class="w-4 h-4 text-pink-400"></i>
+              <span>Due Checkout Page</span>
+            </span>
+            <i data-lucide="chevron-right" class="w-3.5 h-3.5 opacity-60"></i>
           </button>
         </nav>
       </div>
 
-      <div class="pt-3 border-t border-zinc-800">
+      <div class="pt-3 border-t border-zinc-800 space-y-2">
         <button type="button" onclick="handleResellerLogout()" class="w-full flex items-center space-x-2 px-3 py-2 rounded-xl text-red-400 hover:bg-red-950/20 text-xs font-medium transition">
           <i data-lucide="log-out" class="w-4 h-4"></i>
           <span>Sign Out</span>
@@ -121,134 +183,710 @@
 
     <!-- Main Content -->
     <main class="flex-1 flex flex-col h-full bg-[#09090b] overflow-y-auto">
-      <header class="h-14 sm:h-16 border-b border-[#27272f] px-4 sm:px-8 flex items-center justify-between sticky top-0 bg-[#09090b]/80 backdrop-blur z-20">
-        <h1 class="text-xs sm:text-sm font-semibold text-white truncate">My Client Subscriptions</h1>
+      <header class="h-14 sm:h-16 border-b border-[#27272f] px-4 sm:px-8 flex items-center justify-between sticky top-0 bg-[#09090b]/85 backdrop-blur z-20 shrink-0">
+        <h1 id="header-page-title" class="text-xs sm:text-sm font-semibold text-white truncate">My Client Subscriptions & Trials</h1>
         <div class="flex items-center space-x-2 shrink-0">
-          <span class="px-2.5 py-1 rounded-full bg-amber-500/10 border border-amber-500/30 text-[11px] font-mono text-amber-300 font-bold" id="top-wallet-pill">Wallet: 0 Cr</span>
+          <span id="top-tier-pill" class="px-2.5 py-1 rounded-full bg-zinc-800 border border-zinc-700 text-[11px] font-mono text-zinc-200 font-bold">REGULAR</span>
+          <button type="button" id="top-pay-due-btn" onclick="switchResellerTab('checkout')"
+            class="hidden px-3 py-1 rounded-full bg-red-500/20 hover:bg-red-500/30 border border-red-500/40 text-[11px] font-mono text-red-300 font-bold items-center space-x-1.5 transition">
+            <span class="w-2 h-2 rounded-full bg-red-400 animate-ping"></span>
+            <span id="top-due-pill">Due: ৳0</span>
+          </button>
         </div>
       </header>
 
       <div class="p-4 sm:p-8 max-w-6xl w-full mx-auto space-y-5">
 
-        <!-- KPI Stats -->
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
-          <div class="bg-[#151519] border border-[#27272f] p-4 rounded-2xl">
-            <div class="text-[11px] text-zinc-400">Wallet Balance</div>
-            <div id="kpi-wallet" class="text-lg sm:text-xl font-bold text-amber-300 font-mono mt-1">0 Cr</div>
+        <!-- LIVE ADMIN BROADCAST NOTICE BANNER -->
+        <div id="admin-broadcast-banner" class="hidden rounded-2xl bg-gradient-to-r from-cyan-950/50 via-[#121622] to-blue-950/40 border border-cyan-500/35 p-3.5 sm:p-4 flex items-start space-x-3 shadow-lg">
+          <div class="w-9 h-9 rounded-xl bg-cyan-500/15 border border-cyan-500/35 flex items-center justify-center text-cyan-400 shrink-0 mt-0.5">
+            <i data-lucide="megaphone" class="w-4 h-4"></i>
           </div>
-          <div class="bg-[#151519] border border-[#27272f] p-4 rounded-2xl">
-            <div class="text-[11px] text-zinc-400">Total Clients</div>
-            <div id="kpi-total" class="text-lg sm:text-xl font-bold text-white mt-1">0</div>
-          </div>
-          <div class="bg-[#151519] border border-[#27272f] p-4 rounded-2xl">
-            <div class="text-[11px] text-zinc-400">Active Clients</div>
-            <div id="kpi-active" class="text-lg sm:text-xl font-bold text-emerald-400 mt-1">0</div>
-          </div>
-          <div class="bg-[#151519] border border-[#27272f] p-4 rounded-2xl">
-            <div class="text-[11px] text-zinc-400">Expired / Blocked</div>
-            <div id="kpi-expired" class="text-lg sm:text-xl font-bold text-red-400 mt-1">0</div>
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center space-x-2">
+              <span class="px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 text-[10px] font-bold uppercase">Admin Notice</span>
+              <h4 id="admin-broadcast-title" class="text-xs font-bold text-white truncate">জরুরি ঘোষণা</h4>
+            </div>
+            <p id="admin-broadcast-msg" class="text-[11px] text-zinc-300 mt-1 leading-relaxed"></p>
           </div>
         </div>
 
-        <!-- Search & Add Client Bar -->
-        <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-[#151519] p-3.5 sm:p-4 rounded-2xl border border-[#27272f]">
-          <div class="relative w-full sm:w-72">
-            <i data-lucide="search" class="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500"></i>
-            <input type="text" id="search-my-users" placeholder="Search my customer email..." 
-              class="w-full bg-[#0a0a0c] border border-zinc-800 rounded-xl pl-9 pr-3 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-zinc-500">
+        <!-- OVERDUE LOCKOUT BANNER (24h expired without paying due — NO 20% penalty, clean block until paid) -->
+        <div id="overdue-lock-banner" class="hidden rounded-2xl bg-red-950/50 border border-red-500/50 p-4 sm:p-5 space-y-3 shadow-2xl">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="flex items-start space-x-3">
+              <div class="w-10 h-10 rounded-xl bg-red-500/20 border border-red-500/40 flex items-center justify-center text-red-400 shrink-0 mt-0.5">
+                <i data-lucide="shield-alert" class="w-5 h-5"></i>
+              </div>
+              <div>
+                <h3 class="text-sm font-bold text-red-300">২৪ ঘণ্টার সময়সীমা অতিক্রান্ত — প্যানেল ও কাস্টমার অ্যাকাউন্ট সাময়িক ব্লক করা হয়েছে!</h3>
+                <p class="text-xs text-zinc-300 mt-1 leading-relaxed">
+                  নির্ধারিত ২৪ ঘণ্টার মধ্যে বকেয়া <span id="lock-due-bdt" class="font-mono font-bold text-amber-300">৳0</span> পরিশোধ না করায় আপনার প্যানেল এবং এই প্যানেল থেকে তৈরি করা সকল কাস্টমার অ্যাকাউন্ট ব্লক হয়েছে। নিচের চেকআউট পেইজ থেকে বকেয়া পরিশোধ করলেই সব অ্যাকাউন্ট স্বয়ংক্রিয়ভাবে আনলক হয়ে যাবে।
+                </p>
+              </div>
+            </div>
+            <button type="button" onclick="switchResellerTab('checkout')"
+              class="px-4 py-2.5 rounded-xl bg-red-500 hover:bg-red-400 text-white text-xs font-bold shrink-0 shadow-lg transition">
+              Pay Due & Unlock →
+            </button>
           </div>
+        </div>
 
-          <button onclick="openCreateClientModal()" 
-            class="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-semibold rounded-xl transition flex items-center justify-center space-x-2 shadow-lg">
-            <i data-lucide="user-plus" class="w-4 h-4"></i>
-            <span>Create Customer Account</span>
+        <!-- LIVE 24-HOUR DUE COUNTDOWN BANNER (VIP 2 / VIP 3 active due) -->
+        <div id="due-countdown-banner" class="hidden rounded-2xl bg-gradient-to-r from-amber-950/50 via-[#191512] to-red-950/40 border pulse-border p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xl">
+          <div class="flex items-center space-x-3">
+            <div class="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/35 flex items-center justify-center text-amber-400 shrink-0">
+              <i data-lucide="timer" class="w-5 h-5 animate-pulse"></i>
+            </div>
+            <div>
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="text-xs font-bold text-white">বকেয়া পেমেন্ট রিমাইন্ডার (24h Due Rule)</span>
+                <span class="px-2 py-0.5 rounded-full bg-red-500/20 border border-red-500/35 text-[11px] font-mono font-bold text-red-300" id="banner-countdown-timer">23h 59m 59s</span>
+              </div>
+              <p class="text-[11px] text-zinc-300 mt-0.5">
+                আপনার বর্তমান বকেয়া <span id="banner-due-bdt" class="font-mono font-bold text-amber-300">৳0</span> (লিমিট: <span id="banner-due-limit" class="font-mono text-cyan-300">৳0</span>)। ২৪ ঘণ্টার মধ্যে পরিশোধ না করলে প্যানেল ও তৈরি করা কাস্টমার অ্যাকাউন্টগুলো ব্লক হয়ে যাবে।
+              </p>
+            </div>
+          </div>
+          <button type="button" onclick="switchResellerTab('checkout')"
+            class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-black text-xs font-bold shrink-0 shadow transition flex items-center justify-center space-x-1.5">
+            <i data-lucide="credit-card" class="w-3.5 h-3.5"></i>
+            <span>Pay Due Now</span>
           </button>
         </div>
 
-        <!-- My Customers Table -->
-        <div class="bg-[#151519] border border-[#27272f] rounded-2xl overflow-x-auto shadow-xl">
-          <table class="w-full text-left text-xs min-w-[720px]">
-            <thead class="bg-[#101013] border-b border-[#27272f] text-zinc-400 uppercase tracking-wider font-semibold">
-              <tr>
-                <th class="py-3 px-4">Customer Email</th>
-                <th class="py-3 px-4">Password</th>
-                <th class="py-3 px-4">Model & Credits</th>
-                <th class="py-3 px-4">Devices</th>
-                <th class="py-3 px-4">Validity</th>
-                <th class="py-3 px-4 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody id="my-users-tbody" class="divide-y divide-[#27272f] text-zinc-300"></tbody>
-          </table>
+        <!-- ==================== TAB 1: CUSTOMERS & TRIALS ==================== -->
+        <div id="tab-customers" class="space-y-5">
+          <!-- KPI Stats -->
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
+            <div class="bg-[#151519] border border-[#27272f] p-4 rounded-2xl">
+              <div class="text-[11px] text-zinc-400">Panel Tier & Creation</div>
+              <div id="kpi-tier-name" class="text-base sm:text-lg font-bold text-pink-400 mt-1">Regular Panel</div>
+              <div id="kpi-due-limit-sub" class="text-[10px] text-emerald-400 font-mono mt-0.5">Unlimited Direct Pay ∞</div>
+            </div>
+            <div class="bg-[#151519] border border-[#27272f] p-4 rounded-2xl">
+              <div class="text-[11px] text-zinc-400">Active Unpaid Due</div>
+              <div id="kpi-active-due" class="text-lg sm:text-xl font-bold text-emerald-400 font-mono mt-1">৳0</div>
+              <div id="kpi-rem-due-sub" class="text-[10px] text-zinc-500 font-mono mt-0.5">Available Due: ৳0</div>
+            </div>
+            <div class="bg-[#151519] border border-[#27272f] p-4 rounded-2xl">
+              <div class="text-[11px] text-zinc-400">Active / Live Trials</div>
+              <div class="flex items-baseline space-x-2 mt-1">
+                <span id="kpi-active" class="text-lg sm:text-xl font-bold text-emerald-400">0</span>
+                <span id="kpi-trials-sub" class="text-[11px] text-cyan-400 font-mono">(0 Trials)</span>
+              </div>
+              <div class="text-[10px] text-zinc-500 mt-0.5">Total Clients: <span id="kpi-total" class="text-zinc-300 font-bold">0</span></div>
+            </div>
+            <div class="bg-[#151519] border border-[#27272f] p-4 rounded-2xl">
+              <div class="text-[11px] text-zinc-400">Pending / Blocked</div>
+              <div class="flex items-baseline space-x-2 mt-1">
+                <span id="kpi-pending-verify" class="text-lg sm:text-xl font-bold text-amber-300">0</span>
+                <span class="text-[11px] text-zinc-500">Pending ·</span>
+                <span id="kpi-expired" class="text-sm font-bold text-red-400">0</span>
+              </div>
+              <div class="text-[10px] text-zinc-500 mt-0.5">Direct pay awaits approval</div>
+            </div>
+          </div>
+
+          <!-- Filter Pills + Search + Action Buttons -->
+          <div class="bg-[#151519] p-3.5 sm:p-4 rounded-2xl border border-[#27272f] space-y-3">
+            <div class="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
+              <div class="relative w-full md:w-72">
+                <i data-lucide="search" class="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500"></i>
+                <input type="text" id="search-my-users" placeholder="Search customer email..." 
+                  class="w-full bg-[#0a0a0c] border border-zinc-800 rounded-xl pl-9 pr-3 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-zinc-500">
+              </div>
+
+              <div class="flex flex-wrap items-center gap-2">
+                <button type="button" id="btn-create-trial" onclick="openCreateTrialModal()" 
+                  class="flex-1 sm:flex-none px-4 py-2 bg-cyan-500 hover:bg-cyan-400 text-black text-xs font-bold rounded-xl transition flex items-center justify-center space-x-1.5 shadow-lg">
+                  <i data-lucide="clock" class="w-4 h-4"></i>
+                  <span>Create Free Trial (1-3h)</span>
+                </button>
+
+                <button type="button" id="btn-create-paid" onclick="openCreateClientModal()" 
+                  class="flex-1 sm:flex-none px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-bold rounded-xl transition flex items-center justify-center space-x-1.5 shadow-lg">
+                  <i data-lucide="user-plus" class="w-4 h-4"></i>
+                  <span>Create Paid Account (Unlimited)</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Quick Client Filter Tabs + Clean Expired Trials -->
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-zinc-800/80 text-[11px]">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <button type="button" onclick="setClientFilter('all')" id="flt-all" class="px-3 py-1 rounded-lg bg-zinc-800 text-white font-semibold transition">All Accounts</button>
+                <button type="button" onclick="setClientFilter('trial')" id="flt-trial" class="px-3 py-1 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-900 transition">⏱️ Trials (1-3h)</button>
+                <button type="button" onclick="setClientFilter('paid')" id="flt-paid" class="px-3 py-1 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-900 transition">💎 Paid Accounts</button>
+                <button type="button" onclick="setClientFilter('pending')" id="flt-pending" class="px-3 py-1 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-900 transition">⏳ Pending Verify</button>
+                <button type="button" onclick="setClientFilter('expired')" id="flt-expired" class="px-3 py-1 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-900 transition">🚫 Expired / Blocked</button>
+              </div>
+              <button type="button" onclick="cleanExpiredTrials()"
+                class="px-3 py-1 rounded-lg bg-red-950/40 hover:bg-red-900/50 border border-red-900/60 text-red-300 font-semibold transition flex items-center space-x-1">
+                <i data-lucide="trash-2" class="w-3 h-3"></i>
+                <span>Clean Expired Trials</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- My Customers Table -->
+          <div class="bg-[#151519] border border-[#27272f] rounded-2xl overflow-x-auto shadow-xl">
+            <table class="w-full text-left text-xs min-w-[780px]">
+              <thead class="bg-[#101013] border-b border-[#27272f] text-zinc-400 uppercase tracking-wider font-semibold">
+                <tr>
+                  <th class="py-3 px-4">Customer Email & Type</th>
+                  <th class="py-3 px-4">Password</th>
+                  <th class="py-3 px-4">Model & Package</th>
+                  <th class="py-3 px-4">Billing Mode</th>
+                  <th class="py-3 px-4">Status / Validity</th>
+                  <th class="py-3 px-4 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="my-users-tbody" class="divide-y divide-[#27272f] text-zinc-300"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- ==================== TAB 2: TIERS, PACKAGE RATES & 24H RULE ==================== -->
+        <div id="tab-due" class="hidden space-y-5">
+          
+          <!-- 3 Reseller Tiers Comparison Cards -->
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div id="tier-info-regular" class="bg-[#151519] border border-[#27272f] p-5 rounded-2xl space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="text-sm font-bold text-white">Regular Panel</span>
+                <span id="your-tier-tag-regular" class="hidden px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-bold">YOUR PLAN</span>
+              </div>
+              <div class="text-xl font-bold text-zinc-300 font-mono">Due Limit: ৳0</div>
+              <p class="text-[11px] text-zinc-400 leading-relaxed">সরাসরি পেমেন্ট করে প্রতিদিন আনলিমিটেড কাস্টমার অ্যাকাউন্ট তৈরি করতে পারবেন। পেমেন্ট ভেরিফাই হওয়ার সাথে সাথেই কাস্টমার লগইন করতে পারবে।</p>
+            </div>
+
+            <div id="tier-info-vip2" class="bg-[#151519] border border-cyan-500/30 p-5 rounded-2xl space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="text-sm font-bold text-cyan-300">VIP 2 Panel</span>
+                <span id="your-tier-tag-vip2" class="hidden px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 text-[10px] font-bold">YOUR PLAN</span>
+              </div>
+              <div class="text-xl font-bold text-cyan-300 font-mono">Due Limit: ৳2,500</div>
+              <p class="text-[11px] text-zinc-400 leading-relaxed">সরাসরি পেমেন্টে আনলিমিটেড অ্যাকাউন্ট অথবা সর্বোচ্চ <b>৳২,৫০০</b> পর্যন্ত বাকি রেখে অ্যাকাউন্ট তৈরি করতে পারবেন।</p>
+            </div>
+
+            <div id="tier-info-vip3" class="bg-[#151519] border border-amber-500/30 p-5 rounded-2xl space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="text-sm font-bold text-amber-300">VIP 3 Panel</span>
+                <span id="your-tier-tag-vip3" class="hidden px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 text-[10px] font-bold">YOUR PLAN</span>
+              </div>
+              <div class="text-xl font-bold text-amber-300 font-mono">Due Limit: ৳5,000</div>
+              <p class="text-[11px] text-zinc-400 leading-relaxed">সরাসরি পেমেন্টে আনলিমিটেড অ্যাকাউন্ট অথবা সর্বোচ্চ <b>৳৫,০০০</b> পর্যন্ত বাকি রেখে অ্যাকাউন্ট তৈরি করতে পারবেন।</p>
+            </div>
+          </div>
+
+          <!-- Package Rates & 24-Hour Policy -->
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <div class="bg-[#151519] border border-[#27272f] p-5 sm:p-6 rounded-3xl space-y-4">
+              <div>
+                <h3 class="text-sm font-bold text-white">Official Paid Account Packages (অ্যাডমিন নির্ধারিত রেট)</h3>
+                <p class="text-xs text-zinc-400 mt-0.5">পেইড কাস্টমার তৈরির সময় নিচের ২টি প্যাকেজের যেকোনো একটি নির্বাচন করতে হবে</p>
+              </div>
+
+              <div class="grid grid-cols-2 gap-3">
+                <div class="p-4 rounded-2xl bg-[#0a0a0c] border border-blue-500/30 space-y-1">
+                  <div class="text-[10px] font-mono uppercase text-blue-400">Package 1</div>
+                  <div id="rate-card-p1-cr" class="text-lg font-bold text-amber-300 font-mono">25,000 Cr</div>
+                  <div id="rate-card-p1-price" class="text-sm font-bold text-emerald-400 font-mono">Rate: ৳500</div>
+                </div>
+                <div class="p-4 rounded-2xl bg-[#0a0a0c] border border-purple-500/30 space-y-1">
+                  <div class="text-[10px] font-mono uppercase text-purple-400">Package 2</div>
+                  <div id="rate-card-p2-cr" class="text-lg font-bold text-amber-300 font-mono">45,000 Cr</div>
+                  <div id="rate-card-p2-price" class="text-sm font-bold text-emerald-400 font-mono">Rate: ৳800</div>
+                </div>
+              </div>
+
+              <div class="pt-1">
+                <button type="button" onclick="openCreateClientModal()"
+                  class="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-bold transition flex items-center justify-center space-x-2 shadow-lg">
+                  <i data-lucide="user-plus" class="w-4 h-4"></i>
+                  <span>Create Paid Customer Now →</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- 24-Hour Due Rule (Clean, Zero Penalty) -->
+            <div class="bg-[#151519] border border-amber-500/25 p-5 sm:p-6 rounded-3xl space-y-3.5">
+              <div class="flex items-center space-x-2.5">
+                <div class="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/35 flex items-center justify-center text-amber-400">
+                  <i data-lucide="clock-alert" class="w-4 h-4"></i>
+                </div>
+                <div>
+                  <h3 class="text-sm font-bold text-white">পেমেন্ট ভেরিফিকেশন ও ২৪ ঘণ্টার নিয়ম</h3>
+                  <p class="text-[11px] text-zinc-400">Verification & 24h Protection Policy</p>
+                </div>
+              </div>
+
+              <ul class="space-y-2.5 text-xs text-zinc-300 leading-relaxed">
+                <li class="flex items-start space-x-2">
+                  <span class="text-pink-400 font-bold">01.</span>
+                  <span>সরাসরি পেমেন্টের মাধ্যমে তৈরি অ্যাকাউন্টটি অ্যাডমিন কর্তৃক ভেরিফাই না হওয়া পর্যন্ত <b>Pending</b> অবস্থায় থাকবে; ভেরিফাই হলেই কাস্টমার লগইন করতে পারবে।</span>
+                </li>
+                <li class="flex items-start space-x-2">
+                  <span class="text-amber-400 font-bold">02.</span>
+                  <span>VIP 2 (৳2,500) ও VIP 3 (৳5,000) প্যানেলে বাকি রেখে অ্যাকাউন্ট তৈরি করলে <b>২৪ ঘণ্টার মধ্যে</b> চেকআউট পেইজ থেকে বকেয়া পরিশোধ করতে হবে।</span>
+                </li>
+                <li class="flex items-start space-x-2">
+                  <span class="text-red-400 font-bold">03.</span>
+                  <span>২৪ ঘণ্টা পার হয়ে গেলে প্যানেল ও তৈরি করা সকল কাস্টমার অ্যাকাউন্ট ব্লক হবে এবং বকেয়া পরিশোধ করলেই সব পুনরায় সচল হবে।</span>
+                </li>
+              </ul>
+
+              <div class="pt-1">
+                <button type="button" onclick="switchResellerTab('checkout')"
+                  class="w-full py-2.5 rounded-xl bg-pink-600 hover:bg-pink-500 text-white text-xs font-bold transition flex items-center justify-center space-x-2 shadow-lg">
+                  <i data-lucide="credit-card" class="w-4 h-4"></i>
+                  <span>Open Due Payment Checkout →</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Activity Ledger -->
+          <div class="bg-[#151519] border border-[#27272f] p-5 rounded-3xl space-y-3 shadow-xl">
+            <div class="flex items-center justify-between border-b border-zinc-800 pb-2.5">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-zinc-300 flex items-center gap-2">
+                <i data-lucide="history" class="w-4 h-4 text-amber-400"></i>
+                <span>Account & Due Activity Ledger</span>
+              </h3>
+              <span class="text-[10px] font-mono text-zinc-500">Live Sync</span>
+            </div>
+            <div id="reseller-ledger-list" class="space-y-2 max-h-60 overflow-y-auto pr-1">
+              <p class="text-xs text-zinc-500">কোনো লেনদেনের রেকর্ড পাওয়া যায়নি।</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- ==================== TAB 3: MODERN DUE CHECKOUT PAGE ==================== -->
+        <div id="tab-checkout" class="hidden space-y-5">
+          
+          <!-- Step Progress Bar -->
+          <div class="bg-[#151519] border border-[#27272f] rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center space-x-2.5">
+              <span class="w-6 h-6 rounded-full bg-pink-600 text-white text-xs font-bold flex items-center justify-center">1</span>
+              <span class="text-xs font-semibold text-white">সক্রিয় গেটওয়ে নির্বাচন</span>
+            </div>
+            <div class="h-px flex-1 bg-zinc-800 hidden sm:block"></div>
+            <div class="flex items-center space-x-2.5">
+              <span class="w-6 h-6 rounded-full bg-purple-600 text-white text-xs font-bold flex items-center justify-center">2</span>
+              <span class="text-xs font-semibold text-white">নম্বর কপি ও পেমেন্ট</span>
+            </div>
+            <div class="h-px flex-1 bg-zinc-800 hidden sm:block"></div>
+            <div class="flex items-center space-x-2.5">
+              <span class="w-6 h-6 rounded-full bg-emerald-500 text-black text-xs font-bold flex items-center justify-center">3</span>
+              <span class="text-xs font-semibold text-white">TrxID সাবমিট ও আনলক</span>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            
+            <!-- Left 7 Cols: Modern Checkout Gateway & Verification Form -->
+            <div class="lg:col-span-7 checkout-glow border border-white/10 rounded-3xl p-5 sm:p-7 space-y-5 shadow-2xl">
+              <div class="flex items-center justify-between border-b border-white/10 pb-4">
+                <div class="flex items-center space-x-3">
+                  <div class="w-11 h-11 rounded-2xl bg-gradient-to-tr from-pink-600 to-purple-600 flex items-center justify-center text-white shadow-lg">
+                    <i data-lucide="credit-card" class="w-5 h-5"></i>
+                  </div>
+                  <div>
+                    <h2 class="text-base sm:text-lg font-bold text-white">Reseller Due Checkout</h2>
+                    <p class="text-xs text-zinc-400">দ্রুত বকেয়া পরিশোধ করে আপনার প্যানেল সচল রাখুন</p>
+                  </div>
+                </div>
+                <span class="px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-[10px] font-bold text-emerald-300 flex items-center space-x-1">
+                  <i data-lucide="shield-check" class="w-3.5 h-3.5"></i>
+                  <span>Secure Verify</span>
+                </span>
+              </div>
+
+              <!-- Step 1: Gateway Selector Cards (Dynamically toggled by Admin) -->
+              <div class="space-y-2">
+                <label class="block text-xs font-semibold text-zinc-300">১. পেমেন্ট গেটওয়ে বেছে নিন</label>
+                <div id="checkout-gateway-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  <button type="button" onclick="selectPayMethod('bkash')" id="pm-btn-bkash"
+                    class="p-3 rounded-2xl border-2 border-pink-500 bg-pink-500/15 text-left transition relative">
+                    <div class="text-xs font-extrabold text-pink-400">bKash</div>
+                    <div class="text-[10px] text-zinc-300 mt-0.5">Personal</div>
+                  </button>
+                  <button type="button" onclick="selectPayMethod('nagad')" id="pm-btn-nagad"
+                    class="p-3 rounded-2xl border border-zinc-800 bg-[#0a0a0c] hover:border-orange-500/50 text-left transition">
+                    <div class="text-xs font-extrabold text-orange-400">Nagad</div>
+                    <div class="text-[10px] text-zinc-400 mt-0.5">Personal</div>
+                  </button>
+                  <button type="button" onclick="selectPayMethod('rocket')" id="pm-btn-rocket"
+                    class="p-3 rounded-2xl border border-zinc-800 bg-[#0a0a0c] hover:border-purple-500/50 text-left transition">
+                    <div class="text-xs font-extrabold text-purple-400">Rocket</div>
+                    <div class="text-[10px] text-zinc-400 mt-0.5">Personal</div>
+                  </button>
+                  <button type="button" onclick="selectPayMethod('binance')" id="pm-btn-binance"
+                    class="p-3 rounded-2xl border border-zinc-800 bg-[#0a0a0c] hover:border-amber-500/50 text-left transition">
+                    <div class="text-xs font-extrabold text-amber-400">Binance Pay</div>
+                    <div class="text-[10px] text-zinc-400 mt-0.5">USDT / ID</div>
+                  </button>
+                </div>
+                <div id="checkout-no-gateway-msg" class="hidden text-xs text-red-400 bg-red-950/30 border border-red-900/50 p-3 rounded-xl">
+                  বর্তমানে সব পেমেন্ট মেথড সাময়িক বন্ধ রয়েছে। অনুগ্রহ করে অ্যাডমিনের সাথে যোগাযোগ করুন।
+                </div>
+              </div>
+
+              <!-- Step 2: Account Number Display Box -->
+              <div id="checkout-account-box" class="rounded-2xl bg-[#0a0a0c]/90 border border-white/10 p-4 space-y-2.5">
+                <div class="flex items-center justify-between">
+                  <span id="pay-gateway-label" class="text-xs font-bold text-pink-400">bKash Personal Number</span>
+                  <span class="text-[10px] px-2 py-0.5 rounded-full bg-white/5 border border-white/10 text-zinc-300 font-mono">Send Money / Cash In</span>
+                </div>
+                <div class="flex items-center justify-between bg-[#151519] border border-zinc-700 rounded-xl px-4 py-3">
+                  <span id="pay-account-number" class="text-lg sm:text-xl font-mono font-extrabold text-white tracking-wider">01873011736</span>
+                  <button type="button" onclick="copyPayNumber()"
+                    class="px-3.5 py-1.5 rounded-xl bg-pink-600 hover:bg-pink-500 text-xs font-bold text-white flex items-center space-x-1.5 transition shadow">
+                    <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                    <span>Copy Number</span>
+                  </button>
+                </div>
+                <p id="pay-instruction-text" class="text-[11px] text-zinc-400 leading-relaxed">
+                  উপরের বিকাশ পার্সোনাল নম্বরে নির্ধারিত বকেয়া টাকা <b>Send Money</b> করে নিচে আপনার প্রেরক নম্বর ও <b>Transaction ID (TrxID)</b> দিয়ে সাবমিট করুন।
+                </p>
+              </div>
+
+              <!-- Step 3: Payment Verification Form -->
+              <form id="due-checkout-form" class="space-y-3.5">
+                <div>
+                  <div class="flex items-center justify-between mb-1">
+                    <label class="text-xs font-medium text-zinc-300">Payable Amount (৳ BDT)</label>
+                    <div class="space-x-1.5">
+                      <button type="button" onclick="fillCheckoutDueAmount(1)" class="px-2 py-0.5 rounded bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-[10px] font-bold text-emerald-300">Full Due</button>
+                      <button type="button" onclick="fillCheckoutDueAmount(0.5)" class="px-2 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-[10px] font-semibold text-zinc-300">50%</button>
+                    </div>
+                  </div>
+                  <input type="number" id="chk-pay-amount" required min="1" placeholder="e.g. 500"
+                    class="w-full bg-[#0a0a0c] border border-zinc-700 rounded-xl px-3.5 py-2.5 text-sm font-mono font-bold text-emerald-300 focus:outline-none focus:border-emerald-500">
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label class="block text-xs text-zinc-400 mb-1">Sender Number / Pay ID</label>
+                    <input type="text" id="chk-sender-number" required placeholder="01XXXXXXXXX"
+                      class="w-full bg-[#0a0a0c] border border-zinc-700 rounded-xl px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-pink-500">
+                  </div>
+                  <div>
+                    <label class="block text-xs text-zinc-400 mb-1">Transaction ID (TrxID)</label>
+                    <input type="text" id="chk-trx-id" required placeholder="e.g. BHK89X21LP"
+                      class="w-full bg-[#0a0a0c] border border-zinc-700 rounded-xl px-3.5 py-2.5 text-sm font-mono uppercase text-white focus:outline-none focus:border-pink-500">
+                  </div>
+                </div>
+
+                <div>
+                  <label class="block text-xs text-zinc-400 mb-1">Note (Optional)</label>
+                  <input type="text" id="chk-note" placeholder="বকেয়া পরিশোধ..."
+                    class="w-full bg-[#0a0a0c] border border-zinc-800 rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none">
+                </div>
+
+                <button type="submit" id="btn-submit-checkout"
+                  class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-pink-600 via-purple-600 to-emerald-500 hover:opacity-95 text-white font-bold text-xs sm:text-sm shadow-xl transition flex items-center justify-center space-x-2">
+                  <i data-lucide="check-circle-2" class="w-4 h-4"></i>
+                  <span>Submit Due Payment & Verify</span>
+                </button>
+              </form>
+            </div>
+
+            <!-- Right 5 Cols: Invoice Summary & Payment History -->
+            <div class="lg:col-span-5 space-y-5">
+              <div class="bg-[#151519] border border-[#27272f] rounded-3xl p-5 sm:p-6 space-y-4 shadow-xl">
+                <div class="flex items-center justify-between border-b border-zinc-800 pb-3">
+                  <h3 class="text-sm font-bold text-white">Due Invoice Summary</h3>
+                  <span id="inv-tier-badge" class="px-2 py-0.5 rounded-full bg-zinc-800 text-[10px] font-bold text-zinc-300">REGULAR</span>
+                </div>
+
+                <div class="space-y-2.5 text-xs">
+                  <div class="flex justify-between">
+                    <span class="text-zinc-400">Reseller Email</span>
+                    <span id="inv-reseller-email" class="text-white font-medium truncate max-w-[180px]">partner@gmail.com</span>
+                  </div>
+                  <div class="flex justify-between">
+                    <span class="text-zinc-400">Max Due Limit</span>
+                    <span id="inv-due-limit" class="text-cyan-300 font-mono font-bold">৳0</span>
+                  </div>
+                  <div class="flex justify-between">
+                    <span class="text-zinc-400">24h Deadline Status</span>
+                    <span id="inv-deadline-badge" class="text-emerald-400 font-mono font-semibold">Clear</span>
+                  </div>
+                  <div class="pt-3 border-t border-zinc-800 flex items-center justify-between">
+                    <span class="text-sm font-bold text-white">Total Unpaid Due</span>
+                    <span id="inv-total-bdt" class="text-2xl font-extrabold text-emerald-400 font-mono">৳0</span>
+                  </div>
+                </div>
+
+                <div id="pending-verify-alert" class="hidden rounded-2xl bg-amber-500/10 border border-amber-500/35 p-3.5 text-xs text-amber-200 space-y-1">
+                  <div class="font-bold flex items-center space-x-1.5">
+                    <i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i>
+                    <span>পেমেন্ট ভেরিফিকেশন পেন্ডিং রয়েছে</span>
+                  </div>
+                  <p class="text-[11px] text-zinc-300">আপনার সর্বশেষ TrxID (<span id="pending-trx-label" class="font-mono font-bold text-white">-</span>) অ্যাডমিন প্যানেলে পাঠানো হয়েছে।</p>
+                </div>
+              </div>
+
+              <!-- Recent Payment Submissions -->
+              <div class="bg-[#151519] border border-[#27272f] rounded-3xl p-5 space-y-3 shadow-xl">
+                <h3 class="text-xs font-bold uppercase tracking-wider text-zinc-400">Payment Verification History</h3>
+                <div id="due-payment-history-list" class="space-y-2 max-h-72 overflow-y-auto pr-1">
+                  <p class="text-xs text-zinc-500">কোনো পেমেন্ট হিস্ট্রি পাওয়া যায়নি।</p>
+                </div>
+              </div>
+            </div>
+
+          </div>
         </div>
 
       </div>
     </main>
   </div>
 
-  <!-- MODAL: CREATE / EDIT MY CUSTOMER -->
+  <!-- MODAL: CREATE / EDIT CUSTOMER (2 FIXED PACKAGES + DIRECT PAYMENT OR DUE + TRIAL 1H/2H/3H) -->
   <div id="client-modal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm hidden items-center justify-center p-4">
-    <div class="w-full max-w-sm sm:max-w-md bg-[#151519] border border-[#27272f] p-5 sm:p-6 rounded-3xl shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+    <div class="w-full max-w-md sm:max-w-lg bg-[#151519] border border-[#27272f] p-5 sm:p-6 rounded-3xl shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto">
       <div class="flex items-center justify-between pb-2 border-b border-zinc-800">
-        <h3 id="client-modal-title" class="text-sm font-semibold text-white">Create New Customer</h3>
+        <h3 id="client-modal-title" class="text-sm font-bold text-white">Create Paid Customer Account</h3>
         <button type="button" onclick="closeClientModal()" class="text-zinc-500 hover:text-white"><i data-lucide="x" class="w-4 h-4"></i></button>
       </div>
 
-      <form id="client-form" class="space-y-3">
+      <!-- Mode Switcher: Paid vs Free Trial -->
+      <div id="account-mode-switcher" class="grid grid-cols-2 gap-1.5 p-1 bg-[#0a0a0c] border border-zinc-800 rounded-xl text-xs">
+        <button type="button" id="mode-btn-paid" onclick="setAccountModalMode('paid')"
+          class="py-2 rounded-lg bg-emerald-500 text-black font-bold transition">
+          💎 Paid Account
+        </button>
+        <button type="button" id="mode-btn-trial" onclick="setAccountModalMode('trial')"
+          class="py-2 rounded-lg text-zinc-400 hover:text-white font-semibold transition">
+          ⏱️ Free Trial (1-3h)
+        </button>
+      </div>
+
+      <form id="client-form" class="space-y-3.5">
         <input type="hidden" id="edit-client-id">
-        <div>
-          <label class="block text-xs text-zinc-400 mb-1">Customer Email</label>
-          <input type="email" id="client-email" required placeholder="customer@gmail.com" class="w-full bg-[#0a0a0c] border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none">
+        <input type="hidden" id="client-account-mode" value="paid">
+        <input type="hidden" id="selected-package-num" value="1">
+        <input type="hidden" id="paid-billing-type" value="direct">
+        <input type="hidden" id="trial-hours-input" value="1">
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs text-zinc-400 mb-1">Customer Email</label>
+            <input type="email" id="client-email" required placeholder="customer@gmail.com" class="w-full bg-[#0a0a0c] border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none">
+          </div>
+          <div>
+            <label class="block text-xs text-zinc-400 mb-1">Password</label>
+            <input type="text" id="client-password" required placeholder="123456" class="w-full bg-[#0a0a0c] border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none">
+          </div>
         </div>
-        <div>
-          <label class="block text-xs text-zinc-400 mb-1">Password</label>
-          <input type="text" id="client-password" required placeholder="123456" class="w-full bg-[#0a0a0c] border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none">
-        </div>
+
         <div>
           <label class="block text-xs text-purple-400 font-medium mb-1">Assigned AI Model</label>
           <select id="client-model" class="w-full bg-[#0a0a0c] border border-zinc-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none"></select>
         </div>
-        <div>
-          <label class="block text-xs text-amber-300 font-medium mb-1">Expiry Date</label>
-          <input type="date" id="client-expiry" required class="w-full bg-[#0a0a0c] border border-zinc-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none">
+
+        <!-- PAID ACCOUNT SECTION (2 FIXED PACKAGES + DIRECT PAYMENT OR DUE) -->
+        <div id="paid-fields-section" class="space-y-3.5">
+          <div>
+            <label class="block text-xs text-amber-300 font-medium mb-1">Subscription Expiry Date</label>
+            <div class="flex items-center gap-2">
+              <input type="date" id="client-expiry" class="flex-1 bg-[#0a0a0c] border border-zinc-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none">
+              <button type="button" onclick="addClientDays(7)" class="px-2.5 py-2 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-[11px] rounded-xl">+7d</button>
+              <button type="button" onclick="addClientDays(30)" class="px-2.5 py-2 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-[11px] rounded-xl">+30d</button>
+            </div>
+          </div>
+
+          <!-- 2 FIXED CREDIT PACKAGES (NO CUSTOM CREDITS ALLOWED) -->
+          <div id="package-selector-block" class="space-y-2">
+            <label class="block text-xs text-zinc-300 font-semibold">প্যাকেজ নির্বাচন করুন (Select Credit Package)</label>
+            <div class="grid grid-cols-2 gap-2.5">
+              <button type="button" id="pkg-card-1" onclick="selectPaidPackage(1)"
+                class="p-3 rounded-2xl border-2 border-emerald-500 bg-emerald-500/10 text-left transition">
+                <div class="text-[10px] font-mono text-emerald-300 uppercase">Package 1</div>
+                <div id="modal-pkg1-cr" class="text-sm sm:text-base font-extrabold text-white font-mono mt-0.5">25,000 Cr</div>
+                <div id="modal-pkg1-price" class="text-xs font-bold text-amber-300 font-mono mt-0.5">Rate: ৳500</div>
+              </button>
+
+              <button type="button" id="pkg-card-2" onclick="selectPaidPackage(2)"
+                class="p-3 rounded-2xl border border-zinc-800 bg-[#0a0a0c] hover:border-purple-500/50 text-left transition">
+                <div class="text-[10px] font-mono text-purple-300 uppercase">Package 2</div>
+                <div id="modal-pkg2-cr" class="text-sm sm:text-base font-extrabold text-white font-mono mt-0.5">45,000 Cr</div>
+                <div id="modal-pkg2-price" class="text-xs font-bold text-amber-300 font-mono mt-0.5">Rate: ৳800</div>
+              </button>
+            </div>
+          </div>
+
+          <!-- BILLING MODE: DIRECT PAYMENT vs ON DUE -->
+          <div id="billing-mode-block" class="space-y-3 pt-1">
+            <label class="block text-xs text-zinc-300 font-semibold">পেমেন্ট পদ্ধতি নির্বাচন করুন</label>
+            <div class="grid grid-cols-2 gap-2">
+              <button type="button" id="bill-btn-direct" onclick="setPaidBillingType('direct')"
+                class="py-2.5 px-3 rounded-xl border-2 border-pink-500 bg-pink-500/15 text-xs font-bold text-white flex items-center justify-center space-x-1.5 transition">
+                <i data-lucide="smartphone" class="w-3.5 h-3.5 text-pink-400"></i>
+                <span>Direct Payment</span>
+              </button>
+
+              <button type="button" id="bill-btn-due" onclick="setPaidBillingType('due')"
+                class="py-2.5 px-3 rounded-xl border border-zinc-800 bg-[#0a0a0c] text-xs font-bold text-zinc-300 flex items-center justify-center space-x-1.5 transition">
+                <i data-lucide="clock" class="w-3.5 h-3.5 text-amber-400"></i>
+                <span id="bill-btn-due-label">Create on Due</span>
+              </button>
+            </div>
+
+            <!-- SUB-PANEL A: DIRECT PAYMENT INLINE CHECKOUT -->
+            <div id="inline-direct-pay-box" class="rounded-2xl bg-[#0a0a0c] border border-pink-500/30 p-3.5 space-y-3">
+              <div class="flex items-center justify-between text-xs">
+                <span class="text-zinc-400">Payable Amount:</span>
+                <span id="inline-direct-amount" class="text-base font-extrabold text-emerald-400 font-mono">৳500</span>
+              </div>
+
+              <div id="inline-gw-grid" class="grid grid-cols-4 gap-1.5 text-[11px]">
+                <button type="button" onclick="selectInlineGateway('bkash')" id="inl-gw-bkash" class="py-1.5 rounded-lg bg-pink-600 text-white font-bold">bKash</button>
+                <button type="button" onclick="selectInlineGateway('nagad')" id="inl-gw-nagad" class="py-1.5 rounded-lg bg-zinc-800 text-zinc-300 font-semibold">Nagad</button>
+                <button type="button" onclick="selectInlineGateway('rocket')" id="inl-gw-rocket" class="py-1.5 rounded-lg bg-zinc-800 text-zinc-300 font-semibold">Rocket</button>
+                <button type="button" onclick="selectInlineGateway('binance')" id="inl-gw-binance" class="py-1.5 rounded-lg bg-zinc-800 text-zinc-300 font-semibold">Binance</button>
+              </div>
+              <div id="inline-no-gw-msg" class="hidden text-[11px] text-red-400 bg-red-950/40 border border-red-900/50 p-2 rounded-lg">
+                কোনো ডিরেক্ট পেমেন্ট গেটওয়ে চালু নেই। অ্যাডমিনের সাথে যোগাযোগ করুন।
+              </div>
+
+              <div id="inline-gw-details" class="space-y-2.5">
+                <div class="flex items-center justify-between bg-[#151519] border border-zinc-800 rounded-xl px-3 py-2">
+                  <div>
+                    <div id="inl-gw-label" class="text-[10px] text-pink-400 font-semibold">bKash Personal</div>
+                    <div id="inl-gw-number" class="text-xs font-mono font-bold text-white">01873011736</div>
+                  </div>
+                  <button type="button" onclick="copyInlineGatewayNumber()" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-semibold text-white">Copy</button>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2">
+                  <div>
+                    <label class="block text-[10px] text-zinc-400 mb-1">Sender Number / ID</label>
+                    <input type="text" id="inl-sender" placeholder="01XXXXXXXXX" class="w-full bg-[#151519] border border-zinc-700 rounded-xl px-2.5 py-2 text-xs font-mono text-white focus:outline-none">
+                  </div>
+                  <div>
+                    <label class="block text-[10px] text-zinc-400 mb-1">Transaction ID (TrxID)</label>
+                    <input type="text" id="inl-trx" placeholder="BHK89X21LP" class="w-full bg-[#151519] border border-zinc-700 rounded-xl px-2.5 py-2 text-xs font-mono uppercase text-white focus:outline-none">
+                  </div>
+                </div>
+                <p class="text-[10px] text-amber-300/90 leading-relaxed">
+                  * ডিরেক্ট পেমেন্টে তৈরি অ্যাকাউন্টটি অ্যাডমিন ভেরিফাই না করা পর্যন্ত <b>Pending</b> থাকবে; অ্যাপ্রুভ হলেই কাস্টমার লগইন করতে পারবে।
+                </p>
+              </div>
+            </div>
+
+            <!-- SUB-PANEL B: DUE SUMMARY BOX -->
+            <div id="inline-due-info-box" class="hidden rounded-2xl bg-amber-950/25 border border-amber-500/35 p-3.5 space-y-2 text-xs">
+              <div class="flex justify-between">
+                <span class="text-zinc-400">Your Panel Tier:</span>
+                <span id="inl-due-tier" class="font-bold text-cyan-300">VIP 2 Panel</span>
+              </div>
+              <div class="flex justify-between">
+                <span class="text-zinc-400">Current Due + This Account:</span>
+                <span id="inl-due-calc" class="font-mono font-bold text-amber-300">৳0 + ৳500 = ৳500</span>
+              </div>
+              <div class="flex justify-between">
+                <span class="text-zinc-400">Max Due Limit:</span>
+                <span id="inl-due-max" class="font-mono font-bold text-white">৳2,500</span>
+              </div>
+              <p class="text-[10px] text-zinc-400 pt-1 border-t border-amber-500/20">
+                নিয়ম: ২৪ ঘণ্টার মধ্যে বকেয়া পরিশোধ না করলে প্যানেল ও তৈরি করা অ্যাকাউন্ট ব্লক হয়ে যাবে।
+              </p>
+            </div>
+          </div>
         </div>
-        <div class="grid grid-cols-2 gap-2">
-          <button type="button" onclick="addClientDays(7)" class="py-1.5 bg-zinc-800 text-zinc-300 text-[11px] rounded-lg">+7 Days</button>
-          <button type="button" onclick="addClientDays(30)" class="py-1.5 bg-zinc-800 text-zinc-300 text-[11px] rounded-lg">+30 Days</button>
+
+        <!-- FREE TRIAL SECTION (ONLY 1H, 2H, 3H — NO CUSTOM OR EXTRA DURATIONS) -->
+        <div id="trial-fields-section" class="hidden space-y-3">
+          <div class="rounded-xl bg-cyan-950/35 border border-cyan-500/30 p-3 text-[11px] text-cyan-200 flex items-center justify-between">
+            <span>Reseller Payable / Due:</span>
+            <span class="font-mono font-bold text-emerald-300">৳0 (সম্পূর্ণ ফ্রি ট্রায়াল)</span>
+          </div>
+
+          <div>
+            <label class="block text-xs text-cyan-300 font-medium mb-1.5">ট্রায়াল মেয়াদ নির্বাচন করুন (Hours)</label>
+            <div class="grid grid-cols-3 gap-2.5">
+              <button type="button" onclick="setTrialHours(1)" class="trial-hr-btn py-2.5 bg-cyan-500/20 border border-cyan-500/50 text-cyan-200 font-bold text-xs rounded-xl">1 Hour</button>
+              <button type="button" onclick="setTrialHours(2)" class="trial-hr-btn py-2.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-semibold text-xs rounded-xl">2 Hours</button>
+              <button type="button" onclick="setTrialHours(3)" class="trial-hr-btn py-2.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-semibold text-xs rounded-xl">3 Hours</button>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs text-zinc-400 mb-1">Free Trial Test Quota</label>
+            <select id="trial-quota-select" class="w-full bg-[#0a0a0c] border border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-200 focus:outline-none">
+              <option value="20">20 Cr Free Test Quota (2 Fast Videos · ৳0)</option>
+              <option value="30" selected>30 Cr Free Test Quota (3 Fast Videos · ৳0)</option>
+              <option value="50">50 Cr Free Test Quota (5 Fast Videos · ৳0)</option>
+            </select>
+          </div>
         </div>
-        <div id="initial-credits-wrap">
-          <label class="block text-xs text-zinc-400 mb-1">Assign Credits (আপনার ওয়ালেট থেকে কাটা যাবে)</label>
-          <input type="number" id="client-credits" value="500" min="10" required class="w-full bg-[#0a0a0c] border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none">
-        </div>
+
         <div class="pt-2 flex justify-end space-x-2">
           <button type="button" onclick="closeClientModal()" class="px-4 py-2 bg-zinc-800 text-zinc-300 text-xs rounded-xl">Cancel</button>
-          <button type="submit" class="px-4 py-2 bg-emerald-500 text-black text-xs font-semibold rounded-xl">Save Customer</button>
+          <button type="submit" id="client-submit-btn" class="px-4 py-2.5 bg-emerald-500 text-black text-xs font-bold rounded-xl shadow-lg">Create Account</button>
         </div>
       </form>
     </div>
   </div>
 
-  <!-- MODAL: TOP-UP CUSTOMER CREDITS FROM RESELLER WALLET -->
-  <div id="topup-modal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm hidden items-center justify-center p-4">
-    <div class="w-full max-w-sm bg-[#151519] border border-[#27272f] p-6 rounded-3xl shadow-2xl space-y-4">
-      <div class="flex items-center justify-between pb-2 border-b border-zinc-800">
-        <h3 class="text-sm font-bold text-white">Top-Up Customer Credits</h3>
-        <button type="button" onclick="closeTopupModal()" class="text-zinc-500 hover:text-white"><i data-lucide="x" class="w-4 h-4"></i></button>
+  <!-- MODAL: MODERN SHAREABLE CUSTOMER CREDENTIALS & INSTRUCTIONS CARD -->
+  <div id="share-creds-modal" class="fixed inset-0 z-50 bg-black/85 backdrop-blur-md hidden items-center justify-center p-4">
+    <div class="w-full max-w-lg receipt-card-bg border border-cyan-500/35 p-5 sm:p-6 rounded-3xl shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto">
+      <div class="flex items-center justify-between pb-3 border-b border-white/10">
+        <div class="flex items-center space-x-2.5">
+          <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-cyan-500 to-blue-600 flex items-center justify-center text-black font-bold shadow">
+            <i data-lucide="sparkles" class="w-4 h-4"></i>
+          </div>
+          <div>
+            <h3 class="text-sm font-bold text-white">Customer Account Receipt & Guide</h3>
+            <p class="text-[11px] text-zinc-400">মেইন ওয়েবসাইট লিংক ও লগইন নির্দেশনাসহ কপি করে পাঠান</p>
+          </div>
+        </div>
+        <button type="button" onclick="closeShareCredsModal()" class="text-zinc-400 hover:text-white p-1.5 rounded-lg hover:bg-zinc-800"><i data-lucide="x" class="w-4 h-4"></i></button>
       </div>
-      <p id="topup-desc" class="text-xs text-zinc-400"></p>
-      <input type="hidden" id="topup-uid">
-      <div>
-        <label class="block text-xs text-zinc-400 mb-1">Credits to Transfer</label>
-        <input type="number" id="topup-amount" value="500" min="10" class="w-full bg-[#0a0a0c] border border-zinc-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none">
+
+      <!-- Visual Highlight Pills -->
+      <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
+        <div class="bg-black/50 border border-white/10 rounded-xl p-2.5">
+          <div class="text-[10px] text-zinc-400">Account Status</div>
+          <div id="rcpt-status-pill" class="text-xs font-bold text-emerald-400 mt-0.5">Active & Ready</div>
+        </div>
+        <div class="bg-black/50 border border-white/10 rounded-xl p-2.5">
+          <div class="text-[10px] text-zinc-400">Assigned Credits</div>
+          <div id="rcpt-credits-pill" class="text-xs font-bold text-amber-300 font-mono mt-0.5">25,000 Cr</div>
+        </div>
+        <div class="bg-black/50 border border-white/10 rounded-xl p-2.5 col-span-2 sm:col-span-1">
+          <div class="text-[10px] text-zinc-400">Validity</div>
+          <div id="rcpt-validity-pill" class="text-xs font-bold text-cyan-300 font-mono mt-0.5 truncate">30 Days</div>
+        </div>
       </div>
-      <div class="grid grid-cols-3 gap-2">
-        <button type="button" onclick="document.getElementById('topup-amount').value = 500" class="py-1.5 bg-zinc-800 text-zinc-300 text-[11px] rounded-lg">+500 Cr</button>
-        <button type="button" onclick="document.getElementById('topup-amount').value = 1000" class="py-1.5 bg-zinc-800 text-zinc-300 text-[11px] rounded-lg">+1,000 Cr</button>
-        <button type="button" onclick="document.getElementById('topup-amount').value = 2000" class="py-1.5 bg-zinc-800 text-zinc-300 text-[11px] rounded-lg">+2,000 Cr</button>
+
+      <!-- Formatted Copyable Message Box -->
+      <div class="space-y-1.5">
+        <div class="flex items-center justify-between text-[11px]">
+          <span class="text-zinc-400 font-medium">Ready-to-Send Customer Message:</span>
+          <span class="text-cyan-400 font-mono text-[10px]">Includes Main Website Link</span>
+        </div>
+        <textarea id="share-creds-text" rows="12" readonly
+          class="w-full bg-[#07080c] border border-zinc-800 rounded-2xl p-3.5 text-xs font-mono text-zinc-100 leading-relaxed focus:outline-none"></textarea>
       </div>
-      <div class="pt-2 flex justify-end space-x-2">
-        <button type="button" onclick="closeTopupModal()" class="px-4 py-2 bg-zinc-800 text-zinc-300 text-xs rounded-xl">Cancel</button>
-        <button type="button" onclick="confirmTopupTransfer()" class="px-4 py-2 bg-amber-500 text-black text-xs font-semibold rounded-xl">Transfer Credits</button>
+
+      <div class="flex flex-col sm:flex-row justify-end gap-2 pt-1">
+        <button type="button" onclick="closeShareCredsModal()" class="px-4 py-2.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-xs font-semibold rounded-xl">Close</button>
+        <button type="button" onclick="shareCredsOnWhatsApp()"
+          class="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl flex items-center justify-center space-x-1.5 shadow-lg transition">
+          <i data-lucide="message-circle" class="w-4 h-4"></i>
+          <span>Send on WhatsApp</span>
+        </button>
+        <button type="button" id="btn-copy-receipt" onclick="copyShareCredsBox()"
+          class="px-5 py-2.5 bg-gradient-to-r from-cyan-500 to-blue-500 hover:opacity-95 text-black text-xs font-bold rounded-xl flex items-center justify-center space-x-1.5 shadow-lg transition">
+          <i data-lucide="copy" class="w-4 h-4"></i>
+          <span id="copy-receipt-lbl">Copy Full Details</span>
+        </button>
       </div>
     </div>
   </div>
@@ -292,7 +930,7 @@
       setTimeout(() => {
         t.classList.replace('translate-y-0', 'translate-y-12');
         t.classList.replace('opacity-100', 'opacity-0');
-      }, 3200);
+      }, 3400);
     }
 
     function openConf(title, desc, onYes) {
@@ -327,13 +965,142 @@
       bd.classList.toggle('hidden', !isClosed);
     }
 
-    /* Dynamic Branding Sync */
+    /* Payment Config Sync (Numbers + Admin ON/OFF Toggles) */
+    const paymentAccounts = {
+      bkash: { active: true, label: 'bKash Personal Number', short: 'bKash Personal', number: '01873011736', note: 'উপরের বিকাশ পার্সোনাল নম্বরে নির্ধারিত টাকা Send Money করে নিচে আপনার প্রেরক নম্বর ও Transaction ID (TrxID) দিয়ে সাবমিট করুন।' },
+      nagad: { active: true, label: 'Nagad Personal Number', short: 'Nagad Personal', number: '01873011736', note: 'উপরের নগদ পার্সোনাল নম্বরে নির্ধারিত টাকা Send Money করে নিচে আপনার প্রেরক নম্বর ও Transaction ID (TrxID) দিয়ে সাবমিট করুন।' },
+      rocket: { active: true, label: 'Rocket Personal Number', short: 'Rocket Personal', number: '01873011736', note: 'উপরের রকেট নম্বরে নির্ধারিত টাকা Send Money করে নিচে আপনার প্রেরক নম্বর ও Transaction ID (TrxID) দিয়ে সাবমিট করুন।' },
+      binance: { active: true, label: 'Binance Pay ID / USDT (TRC20)', short: 'Binance Pay ID', number: '784920145', note: 'উপরের Binance Pay ID-তে সমপরিমাণ USDT পাঠিয়ে নিচে আপনার Pay ID ও Order/Transaction ID দিন।' }
+    };
+    let selectedGateway = 'bkash';
+    let selectedInlineGateway = 'bkash';
+
+    function getActiveGateways() {
+      return ['bkash', 'nagad', 'rocket', 'binance'].filter(m => paymentAccounts[m] && paymentAccounts[m].active !== false);
+    }
+
+    function syncPaymentGatewaysVisibility() {
+      const activeList = getActiveGateways();
+
+      // 1. Update Due Checkout Page Gateway Buttons
+      ['bkash', 'nagad', 'rocket', 'binance'].forEach(m => {
+        const btn = document.getElementById(`pm-btn-${m}`);
+        if (btn) btn.classList.toggle('hidden', !paymentAccounts[m].active);
+      });
+
+      const noGwCheckout = document.getElementById('checkout-no-gateway-msg');
+      const accBoxCheckout = document.getElementById('checkout-account-box');
+      const submitCheckoutBtn = document.getElementById('btn-submit-checkout');
+
+      if (activeList.length === 0) {
+        if (noGwCheckout) noGwCheckout.classList.remove('hidden');
+        if (accBoxCheckout) accBoxCheckout.classList.add('hidden');
+        if (submitCheckoutBtn) submitCheckoutBtn.disabled = true;
+      } else {
+        if (noGwCheckout) noGwCheckout.classList.add('hidden');
+        if (accBoxCheckout) accBoxCheckout.classList.remove('hidden');
+        if (submitCheckoutBtn) submitCheckoutBtn.disabled = false;
+        if (!activeList.includes(selectedGateway)) {
+          selectedGateway = activeList[0];
+        }
+        selectPayMethod(selectedGateway);
+      }
+
+      // 2. Update Inline Direct Payment Modal Gateway Buttons
+      ['bkash', 'nagad', 'rocket', 'binance'].forEach(m => {
+        const ibtn = document.getElementById(`inl-gw-${m}`);
+        if (ibtn) ibtn.classList.toggle('hidden', !paymentAccounts[m].active);
+      });
+
+      const inlGrid = document.getElementById('inline-gw-grid');
+      const inlNoMsg = document.getElementById('inline-no-gw-msg');
+      const inlDetails = document.getElementById('inline-gw-details');
+      if (inlGrid) {
+        inlGrid.className = `grid grid-cols-${Math.max(1, activeList.length)} gap-1.5 text-[11px]`;
+      }
+      if (activeList.length === 0) {
+        if (inlNoMsg) inlNoMsg.classList.remove('hidden');
+        if (inlDetails) inlDetails.classList.add('hidden');
+      } else {
+        if (inlNoMsg) inlNoMsg.classList.add('hidden');
+        if (inlDetails) inlDetails.classList.remove('hidden');
+        if (!activeList.includes(selectedInlineGateway)) {
+          selectedInlineGateway = activeList[0];
+        }
+        selectInlineGateway(selectedInlineGateway);
+      }
+    }
+
+    db.collection('settings').doc('payment_config').onSnapshot(doc => {
+      if (doc.exists) {
+        const cfg = doc.data() || {};
+        if (cfg.bkash) paymentAccounts.bkash.number = cfg.bkash;
+        if (cfg.nagad) paymentAccounts.nagad.number = cfg.nagad;
+        if (cfg.rocket) paymentAccounts.rocket.number = cfg.rocket;
+        if (cfg.binance) paymentAccounts.binance.number = cfg.binance;
+        paymentAccounts.bkash.active = cfg.bkashActive !== false;
+        paymentAccounts.nagad.active = cfg.nagadActive !== false;
+        paymentAccounts.rocket.active = cfg.rocketActive !== false;
+        paymentAccounts.binance.active = cfg.binanceActive !== false;
+      }
+      syncPaymentGatewaysVisibility();
+    });
+
+    /* Official 2 Credit Packages Sync (Admin Configurable) */
+    const packageRates = {
+      1: { credits: 25000, priceBdt: 500 },
+      2: { credits: 45000, priceBdt: 800 }
+    };
+
+    db.collection('settings').doc('reseller_packages').onSnapshot(doc => {
+      if (doc.exists) {
+        const d = doc.data() || {};
+        packageRates[1].credits = Number(d.pkg1Credits || 25000);
+        packageRates[1].priceBdt = Number(d.pkg1PriceBdt || 500);
+        packageRates[2].credits = Number(d.pkg2Credits || 45000);
+        packageRates[2].priceBdt = Number(d.pkg2PriceBdt || 800);
+      }
+      updatePackageLabelsEverywhere();
+    });
+
+    function updatePackageLabelsEverywhere() {
+      const p1 = packageRates[1], p2 = packageRates[2];
+      const r1Cr = document.getElementById('rate-card-p1-cr');
+      const r1Pr = document.getElementById('rate-card-p1-price');
+      const r2Cr = document.getElementById('rate-card-p2-cr');
+      const r2Pr = document.getElementById('rate-card-p2-price');
+      if (r1Cr) r1Cr.textContent = `${p1.credits.toLocaleString()} Cr`;
+      if (r1Pr) r1Pr.textContent = `Rate: ৳${p1.priceBdt.toLocaleString()}`;
+      if (r2Cr) r2Cr.textContent = `${p2.credits.toLocaleString()} Cr`;
+      if (r2Pr) r2Pr.textContent = `Rate: ৳${p2.priceBdt.toLocaleString()}`;
+
+      const m1Cr = document.getElementById('modal-pkg1-cr');
+      const m1Pr = document.getElementById('modal-pkg1-price');
+      const m2Cr = document.getElementById('modal-pkg2-cr');
+      const m2Pr = document.getElementById('modal-pkg2-price');
+      if (m1Cr) m1Cr.textContent = `${p1.credits.toLocaleString()} Cr`;
+      if (m1Pr) m1Pr.textContent = `Rate: ৳${p1.priceBdt.toLocaleString()}`;
+      if (m2Cr) m2Cr.textContent = `${p2.credits.toLocaleString()} Cr`;
+      if (m2Pr) m2Pr.textContent = `Rate: ৳${p2.priceBdt.toLocaleString()}`;
+
+      const curPkgNum = Number(document.getElementById('selected-package-num')?.value || 1);
+      selectPaidPackage(curPkgNum);
+    }
+
+    let studioPublicSiteName = 'Google Flow Ultra';
+    let mainCustomerWebsiteUrl = 'https://flow-studio-a283b.web.app';
+
+    /* Dynamic Branding & Main Website Link Sync */
     db.collection('settings').doc('site_config').onSnapshot(doc => {
       if (!doc.exists) return;
       const cfg = doc.data() || {};
       if (cfg.siteName) {
+        studioPublicSiteName = cfg.siteName;
         document.title = `Reseller Panel - ${cfg.siteName}`;
         document.getElementById('side-site-title').textContent = cfg.siteName;
+      }
+      if (cfg.mainWebsiteUrl) {
+        mainCustomerWebsiteUrl = cfg.mainWebsiteUrl;
       }
       if (cfg.dockLogoUrl) {
         document.getElementById('res-brand-logo').innerHTML = `<img src="${cfg.dockLogoUrl}" class="w-full h-full object-cover" alt="Logo">`;
@@ -343,11 +1110,35 @@
     let currentReseller = null;
     let myClients = [];
     let availableModels = [];
+    let duePayments = [];
+    let ledgerLogs = [];
+    let currentClientFilter = 'all';
+    let modalActionContext = 'create'; // 'create' | 'upgrade' | 'renew' | 'edit'
     let unsubs = [];
+    let dueCountdownInterval = null;
+    let isEnforcingOverdue = false;
+
+    function getResellerTierInfo(r) {
+      const t = ((r && r.panelTier) || 'regular').toLowerCase();
+      if (t === 'vip3') {
+        const lim = r && r.dueLimitBdt !== undefined ? Number(r.dueLimitBdt) : 5000;
+        return { key: 'vip3', name: 'VIP 3 Panel', short: 'VIP 3', limitBdt: lim, canDue: lim > 0, badgeClass: 'bg-amber-500/15 border-amber-500/40 text-amber-300' };
+      }
+      if (t === 'vip2') {
+        const lim = r && r.dueLimitBdt !== undefined ? Number(r.dueLimitBdt) : 2500;
+        return { key: 'vip2', name: 'VIP 2 Panel', short: 'VIP 2', limitBdt: lim, canDue: lim > 0, badgeClass: 'bg-cyan-500/15 border-cyan-500/40 text-cyan-300' };
+      }
+      const lim = r && r.dueLimitBdt !== undefined ? Number(r.dueLimitBdt) : 0;
+      return { key: 'regular', name: 'Regular Panel', short: 'REGULAR', limitBdt: lim, canDue: lim > 0, badgeClass: 'bg-zinc-800 border-zinc-700 text-zinc-200' };
+    }
 
     function stopListeners() {
       unsubs.forEach(u => { try { u(); } catch(e) {} });
       unsubs = [];
+      if (dueCountdownInterval) {
+        clearInterval(dueCountdownInterval);
+        dueCountdownInterval = null;
+      }
     }
 
     function handleResellerLogout(reason) {
@@ -376,11 +1167,16 @@
 
       try {
         const doc = await db.collection('moderators').doc(resId).get();
-        if (!doc.exists || doc.data().active === false || (doc.data().email || '').trim().toLowerCase() !== resEmail) {
-          handleResellerLogout("আপনার রিসেলার অ্যাকাউন্টটি ব্লক বা ডিলিট করা হয়েছে।");
+        if (!doc.exists || (doc.data().email || '').trim().toLowerCase() !== resEmail) {
+          handleResellerLogout("আপনার রিসেলার অ্যাকাউন্টটি ডিলিট করা হয়েছে।");
           return;
         }
-        currentReseller = { id: doc.id, ...doc.data() };
+        const data = { id: doc.id, ...doc.data() };
+        if (data.active === false && data.blockedReason !== 'DUE_OVERDUE_24H') {
+          handleResellerLogout("আপনার রিসেলার অ্যাকাউন্টটি ব্লক করা হয়েছে।");
+          return;
+        }
+        currentReseller = data;
         startResellerDashboard();
       } catch (e) {
         handleResellerLogout();
@@ -410,7 +1206,7 @@
           err.classList.remove('hidden');
           return;
         }
-        if (matched.active === false) {
+        if (matched.active === false && matched.blockedReason !== 'DUE_OVERDUE_24H') {
           err.textContent = "আপনার রিসেলার অ্যাকাউন্টটি সাময়িক স্থগিত করা হয়েছে।";
           err.classList.remove('hidden');
           return;
@@ -426,20 +1222,55 @@
       }
     });
 
+    function switchResellerTab(tab) {
+      const tabs = ['customers', 'due', 'checkout'];
+      tabs.forEach(t => {
+        document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== tab);
+        const btn = document.getElementById(`nav-btn-${t}`);
+        if (t === tab) {
+          btn.className = "w-full flex items-center justify-between px-3 py-2.5 rounded-xl bg-[#2a2a34] text-white text-xs font-medium transition";
+        } else {
+          btn.className = "w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-zinc-400 hover:bg-[#1a1a22] hover:text-white text-xs font-medium transition";
+        }
+      });
+
+      const titles = {
+        customers: 'My Client Subscriptions & Trials',
+        due: 'Panel Tiers, Package Rates & 24h Rule',
+        checkout: 'Due Payment Checkout'
+      };
+      document.getElementById('header-page-title').textContent = titles[tab] || 'Reseller Portal';
+
+      if (tab === 'checkout') syncCheckoutSummary();
+
+      const sb = document.getElementById('reseller-sidebar');
+      if (!sb.classList.contains('-translate-x-full') && window.innerWidth < 1024) {
+        toggleMobileSidebar();
+      }
+      renderIcons();
+    }
+
     function startResellerDashboard() {
       stopListeners();
       document.getElementById('reseller-auth-screen').classList.add('hidden');
       document.getElementById('reseller-main-app').classList.remove('hidden');
       document.getElementById('side-reseller-email').textContent = currentReseller.email;
+      document.getElementById('inv-reseller-email').textContent = currentReseller.email;
 
-      // 1. Live Wallet & Status Watchdog
-      unsubs.push(db.collection('moderators').doc(currentReseller.id).onSnapshot(snap => {
-        if (!snap.exists || snap.data().active === false) {
+      // 1. Live Tier, Due & Status Watchdog
+      unsubs.push(db.collection('moderators').doc(currentReseller.id).onSnapshot(async snap => {
+        if (!snap.exists) {
           handleResellerLogout("সুপার অ্যাডমিন আপনার রিসেলার অ্যাক্সেস বন্ধ করেছেন।");
           return;
         }
-        currentReseller = { id: snap.id, ...snap.data() };
-        updateWalletDisplay();
+        const data = { id: snap.id, ...snap.data() };
+        if (data.active === false && data.blockedReason !== 'DUE_OVERDUE_24H') {
+          handleResellerLogout("সুপার অ্যাডমিন আপনার রিসেলার অ্যাক্সেস বন্ধ করেছেন।");
+          return;
+        }
+        currentReseller = data;
+        updateTierAndDueUI();
+        await checkAndEnforce24HourDueRule();
       }));
 
       // 2. Strict Data Isolation: Only load customers created by THIS reseller
@@ -459,19 +1290,366 @@
         populateModelSelect();
       }));
 
-      updateWalletDisplay();
+      // 4. Payment Submissions History
+      unsubs.push(db.collection('reseller_due_payments').where('resellerId', '==', currentReseller.id).onSnapshot(snap => {
+        duePayments = [];
+        snap.forEach(d => duePayments.push({ id: d.id, ...d.data() }));
+        duePayments.sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+        renderDuePaymentHistory();
+      }));
+
+      // 5. Live Superadmin Notice Banner
+      unsubs.push(db.collection('settings').doc('reseller_notice').onSnapshot(doc => {
+        const banner = document.getElementById('admin-broadcast-banner');
+        if (!banner) return;
+        if (doc.exists && doc.data().active === true) {
+          const n = doc.data();
+          document.getElementById('admin-broadcast-title').textContent = n.title || 'জরুরি নোটিশ';
+          document.getElementById('admin-broadcast-msg').textContent = n.message || '';
+          banner.classList.remove('hidden');
+        } else {
+          banner.classList.add('hidden');
+        }
+      }));
+
+      // 6. Account & Due Activity Ledger
+      unsubs.push(db.collection('reseller_transactions').where('resellerId', '==', currentReseller.id).onSnapshot(snap => {
+        ledgerLogs = [];
+        snap.forEach(d => ledgerLogs.push({ id: d.id, ...d.data() }));
+        ledgerLogs.sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+        renderResellerLedger();
+      }));
+
+      dueCountdownInterval = setInterval(() => {
+        updateLiveCountdownTick();
+      }, 1000);
+
+      updateTierAndDueUI();
+      updatePackageLabelsEverywhere();
+      syncPaymentGatewaysVisibility();
+      if (currentReseller.blockedReason === 'DUE_OVERDUE_24H') {
+        switchResellerTab('checkout');
+      }
       renderIcons();
     }
 
-    function updateWalletDisplay() {
-      const bal = Number(currentReseller?.walletCredits ?? 0);
-      const formatted = `${bal.toLocaleString()} Cr`;
-      document.getElementById('side-wallet-balance').textContent = formatted;
-      document.getElementById('top-wallet-pill').textContent = `Wallet: ${formatted}`;
-      document.getElementById('res-wallet-mob').textContent = formatted;
-      document.getElementById('kpi-wallet').textContent = formatted;
+    function formatRemainingDuration(ms) {
+      if (ms <= 0) return '00h 00m 00s';
+      const totalSec = Math.floor(ms / 1000);
+      const hrs = Math.floor(totalSec / 3600);
+      const mins = Math.floor((totalSec % 3600) / 60);
+      const secs = totalSec % 60;
+      return `${String(hrs).padStart(2, '0')}h ${String(mins).padStart(2, '0')}m ${String(secs).padStart(2, '0')}s`;
     }
 
+    function updateTierAndDueUI() {
+      if (!currentReseller) return;
+      const tier = getResellerTierInfo(currentReseller);
+      const dueBdt = Number(currentReseller.dueAmount ?? 0);
+      const remDueBdt = Math.max(0, tier.limitBdt - dueBdt);
+      const isOverdueLocked = currentReseller.blockedReason === 'DUE_OVERDUE_24H' || (dueBdt > 0 && currentReseller.dueDeadline && Date.now() > Number(currentReseller.dueDeadline));
+
+      const sideBadge = document.getElementById('side-tier-badge');
+      sideBadge.textContent = tier.short;
+      sideBadge.className = `px-2 py-0.5 rounded-full border text-[10px] font-bold ${tier.badgeClass}`;
+
+      const topTierPill = document.getElementById('top-tier-pill');
+      topTierPill.textContent = tier.name.toUpperCase();
+      topTierPill.className = `px-2.5 py-1 rounded-full border text-[11px] font-mono font-bold ${tier.badgeClass}`;
+
+      document.getElementById('mob-tier-title').textContent = tier.name;
+      document.getElementById('side-due-limit').textContent = tier.canDue ? `৳${tier.limitBdt.toLocaleString()}` : '৳0 (Direct Pay)';
+
+      const sideDueEl = document.getElementById('side-due-balance');
+      sideDueEl.textContent = `৳${dueBdt.toLocaleString()}`;
+      sideDueEl.className = `font-mono font-bold ${dueBdt > 0 ? 'text-red-400' : 'text-emerald-400'}`;
+
+      const mobDueEl = document.getElementById('res-due-mob');
+      mobDueEl.textContent = `Due: ৳${dueBdt.toLocaleString()}`;
+      mobDueEl.className = `font-bold ${dueBdt > 0 ? 'text-red-400' : 'text-emerald-400'}`;
+
+      document.getElementById('kpi-tier-name').textContent = tier.name;
+      document.getElementById('kpi-due-limit-sub').textContent = tier.canDue ? `Unlimited Direct + ৳${tier.limitBdt.toLocaleString()} Due` : 'Unlimited Direct Payment ∞';
+
+      const kpiDue = document.getElementById('kpi-active-due');
+      kpiDue.textContent = `৳${dueBdt.toLocaleString()}`;
+      kpiDue.className = `text-lg sm:text-xl font-bold font-mono mt-1 ${dueBdt > 0 ? 'text-red-400' : 'text-emerald-400'}`;
+      document.getElementById('kpi-rem-due-sub').textContent = tier.canDue ? `Available Due: ৳${remDueBdt.toLocaleString()}` : 'Due Disabled on Regular';
+
+      ['regular', 'vip2', 'vip3'].forEach(k => {
+        const tag = document.getElementById(`your-tier-tag-${k}`);
+        if (tag) tag.classList.toggle('hidden', k !== tier.key);
+      });
+
+      const topPayBtn = document.getElementById('top-pay-due-btn');
+      const sidePayBtn = document.getElementById('side-pay-due-btn');
+      const navDueBadge = document.getElementById('nav-badge-due');
+
+      if (dueBdt > 0) {
+        topPayBtn.classList.remove('hidden');
+        topPayBtn.classList.add('inline-flex');
+        document.getElementById('top-due-pill').textContent = `Due: ৳${dueBdt.toLocaleString()}`;
+        sidePayBtn.classList.remove('hidden');
+        sidePayBtn.classList.add('flex');
+        navDueBadge.classList.remove('hidden');
+      } else {
+        topPayBtn.classList.add('hidden');
+        topPayBtn.classList.remove('inline-flex');
+        sidePayBtn.classList.add('hidden');
+        sidePayBtn.classList.remove('flex');
+        navDueBadge.classList.add('hidden');
+      }
+
+      const overdueBanner = document.getElementById('overdue-lock-banner');
+      const countdownBanner = document.getElementById('due-countdown-banner');
+      const btnPaid = document.getElementById('btn-create-paid');
+      const btnTrial = document.getElementById('btn-create-trial');
+
+      if (isOverdueLocked && dueBdt > 0) {
+        overdueBanner.classList.remove('hidden');
+        countdownBanner.classList.add('hidden');
+        document.getElementById('lock-due-bdt').textContent = `৳${dueBdt.toLocaleString()}`;
+        if (btnPaid) btnPaid.disabled = true;
+        if (btnTrial) btnTrial.disabled = true;
+      } else if (dueBdt > 0) {
+        overdueBanner.classList.add('hidden');
+        countdownBanner.classList.remove('hidden');
+        document.getElementById('banner-due-bdt').textContent = `৳${dueBdt.toLocaleString()}`;
+        document.getElementById('banner-due-limit').textContent = `৳${tier.limitBdt.toLocaleString()}`;
+        if (btnPaid) btnPaid.disabled = false;
+        if (btnTrial) btnTrial.disabled = false;
+      } else {
+        overdueBanner.classList.add('hidden');
+        countdownBanner.classList.add('hidden');
+        if (btnPaid) btnPaid.disabled = false;
+        if (btnTrial) btnTrial.disabled = false;
+      }
+
+      syncCheckoutSummary();
+      updateLiveCountdownTick();
+    }
+
+    function updateLiveCountdownTick() {
+      if (!currentReseller) return;
+      const dueBdt = Number(currentReseller.dueAmount ?? 0);
+      const deadline = Number(currentReseller.dueDeadline || 0);
+
+      if (dueBdt > 0 && deadline > 0) {
+        const rem = deadline - Date.now();
+        if (rem <= 0) {
+          document.getElementById('banner-countdown-timer').textContent = 'OVERDUE!';
+          checkAndEnforce24HourDueRule();
+        } else {
+          document.getElementById('banner-countdown-timer').textContent = `${formatRemainingDuration(rem)} left`;
+        }
+      }
+    }
+
+    /* AUTOMATIC 24-HOUR ENFORCEMENT: Clean block (NO 20% penalty) until Due is Paid */
+    async function checkAndEnforce24HourDueRule() {
+      if (!currentReseller || isEnforcingOverdue) return;
+      const dueBdt = Number(currentReseller.dueAmount ?? 0);
+      const deadline = Number(currentReseller.dueDeadline || 0);
+
+      if (dueBdt <= 0 || !deadline || Date.now() <= deadline) return;
+      if (currentReseller.blockedReason === 'DUE_OVERDUE_24H') return;
+
+      isEnforcingOverdue = true;
+      try {
+        await db.collection('moderators').doc(currentReseller.id).update({
+          active: false,
+          blockedReason: 'DUE_OVERDUE_24H',
+          overdueAt: Date.now()
+        });
+
+        const custSnap = await db.collection('users').where('createdBy', '==', currentReseller.id).get();
+        if (!custSnap.empty) {
+          const batch = db.batch();
+          custSnap.forEach(doc => {
+            const u = doc.data() || {};
+            if (u.active !== false) {
+              batch.update(doc.ref, {
+                active: false,
+                blockedByDue: true,
+                blockedAt: Date.now()
+              });
+            }
+          });
+          await batch.commit();
+        }
+
+        showToast('২৪ ঘণ্টা অতিক্রান্ত! বকেয়া পরিশোধ না করা পর্যন্ত প্যানেল ও কাস্টমার অ্যাকাউন্ট ব্লক হয়েছে।', true);
+        switchResellerTab('checkout');
+      } catch (e) {
+        console.error('24h due enforcement error:', e);
+      } finally {
+        isEnforcingOverdue = false;
+      }
+    }
+
+    /* ==================== CHECKOUT PAGE LOGIC ==================== */
+    function selectPayMethod(method) {
+      if (paymentAccounts[method] && paymentAccounts[method].active === false) {
+        const firstAct = getActiveGateways()[0];
+        if (firstAct) method = firstAct;
+      }
+      selectedGateway = method;
+      const styles = {
+        bkash: 'border-2 border-pink-500 bg-pink-500/15',
+        nagad: 'border-2 border-orange-500 bg-orange-500/15',
+        rocket: 'border-2 border-purple-500 bg-purple-500/15',
+        binance: 'border-2 border-amber-500 bg-amber-500/15'
+      };
+      ['bkash', 'nagad', 'rocket', 'binance'].forEach(m => {
+        const el = document.getElementById(`pm-btn-${m}`);
+        if (!el) return;
+        const hideCls = paymentAccounts[m].active === false ? ' hidden' : '';
+        el.className = (m === method
+          ? `p-3 rounded-2xl ${styles[m]} text-left transition relative`
+          : 'p-3 rounded-2xl border border-zinc-800 bg-[#0a0a0c] hover:border-zinc-600 text-left transition') + hideCls;
+      });
+
+      const info = paymentAccounts[method] || paymentAccounts.bkash;
+      document.getElementById('pay-gateway-label').textContent = info.label;
+      document.getElementById('pay-account-number').textContent = info.number;
+      document.getElementById('pay-instruction-text').textContent = info.note;
+    }
+
+    function copyPayNumber() {
+      const num = document.getElementById('pay-account-number').textContent.trim();
+      navigator.clipboard.writeText(num).then(() => showToast(`Copied: ${num}`)).catch(() => showToast(`Number: ${num}`));
+    }
+
+    function fillCheckoutDueAmount(mult) {
+      const dueBdt = Number(currentReseller?.dueAmount ?? 0);
+      if (dueBdt <= 0) return;
+      document.getElementById('chk-pay-amount').value = Math.max(1, Math.round(dueBdt * mult));
+    }
+
+    function syncCheckoutSummary() {
+      if (!currentReseller) return;
+      const tier = getResellerTierInfo(currentReseller);
+      const dueBdt = Number(currentReseller.dueAmount ?? 0);
+      const deadline = Number(currentReseller.dueDeadline || 0);
+
+      document.getElementById('inv-tier-badge').textContent = tier.short;
+      document.getElementById('inv-due-limit').textContent = `৳${tier.limitBdt.toLocaleString()}`;
+      document.getElementById('inv-total-bdt').textContent = `৳${dueBdt.toLocaleString()}`;
+
+      const amtInp = document.getElementById('chk-pay-amount');
+      if (amtInp && (!amtInp.value || Number(amtInp.value) === 0) && dueBdt > 0) {
+        amtInp.value = dueBdt;
+      }
+
+      const badge = document.getElementById('inv-deadline-badge');
+      if (dueBdt <= 0) {
+        badge.textContent = 'No Due';
+        badge.className = 'text-emerald-400 font-mono font-semibold';
+      } else if (deadline && Date.now() > deadline) {
+        badge.textContent = '24h Overdue';
+        badge.className = 'text-red-400 font-mono font-bold';
+      } else {
+        badge.textContent = 'Within 24h Window';
+        badge.className = 'text-amber-300 font-mono font-semibold';
+      }
+
+      const pendAlert = document.getElementById('pending-verify-alert');
+      if (currentReseller.pendingDuePayment) {
+        pendAlert.classList.remove('hidden');
+        document.getElementById('pending-trx-label').textContent = currentReseller.lastPaymentTrxId || 'Submitted';
+      } else {
+        pendAlert.classList.add('hidden');
+      }
+    }
+
+    document.getElementById('due-checkout-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!currentReseller) return;
+
+      const activeGws = getActiveGateways();
+      if (activeGws.length === 0) {
+        showToast('বর্তমানে কোনো পেমেন্ট গেটওয়ে চালু নেই!', true);
+        return;
+      }
+
+      const payAmount = Number(document.getElementById('chk-pay-amount').value || 0);
+      const sender = document.getElementById('chk-sender-number').value.trim();
+      const trxId = document.getElementById('chk-trx-id').value.trim().toUpperCase();
+      const note = document.getElementById('chk-note').value.trim();
+
+      if (payAmount <= 0 || !sender || !trxId) {
+        showToast('সঠিক টাকার পরিমাণ, প্রেরক নম্বর ও TrxID দিন!', true);
+        return;
+      }
+
+      const btn = document.getElementById('btn-submit-checkout');
+      btn.disabled = true;
+
+      try {
+        await db.collection('reseller_due_payments').add({
+          resellerId: currentReseller.id,
+          resellerEmail: currentReseller.email,
+          paymentType: 'due_settlement',
+          amountBdt: payAmount,
+          gateway: selectedGateway,
+          senderNumber: sender,
+          trxId,
+          note: note || 'Due Balance Settlement',
+          status: 'pending',
+          createdAtMs: Date.now(),
+          createdAt: firebase.firestore.FieldValue.serverTimestamp()
+        });
+
+        await db.collection('moderators').doc(currentReseller.id).update({
+          pendingDuePayment: true,
+          lastPaymentTrxId: trxId,
+          lastPaymentAmountBdt: payAmount,
+          lastPaymentGateway: selectedGateway,
+          lastPaymentAt: Date.now()
+        });
+
+        await logResellerTx('due_payment_submitted', `Submitted Due Payment: ৳${payAmount.toLocaleString()} (Trx: ${trxId})`, payAmount);
+
+        document.getElementById('chk-trx-id').value = '';
+        document.getElementById('chk-note').value = '';
+        showToast('পেমেন্ট তথ্য সফলভাবে সাবমিট হয়েছে! অ্যাডমিন যাচাই করে ডিউ ক্লিয়ার ও আনলক করবেন।');
+      } catch (err) {
+        showToast('পেমেন্ট সাবমিট ব্যর্থ হয়েছে: ' + err.message, true);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    function renderDuePaymentHistory() {
+      const box = document.getElementById('due-payment-history-list');
+      if (!box) return;
+      if (duePayments.length === 0) {
+        box.innerHTML = `<p class="text-xs text-zinc-500">কোনো পেমেন্ট হিস্ট্রি পাওয়া যায়নি।</p>`;
+        return;
+      }
+      box.innerHTML = duePayments.map(p => {
+        const stColor = p.status === 'approved'
+          ? 'bg-emerald-950 text-emerald-400 border-emerald-900'
+          : (p.status === 'rejected' ? 'bg-red-950 text-red-400 border-red-900' : 'bg-amber-950 text-amber-300 border-amber-900');
+        const typeTag = p.paymentType === 'direct_account' ? 'Direct Account' : 'Due Settlement';
+        const dateStr = p.createdAtMs ? new Date(p.createdAtMs).toLocaleString() : 'Just now';
+        return `
+          <div class="p-3 rounded-2xl bg-[#0a0a0c] border border-zinc-800 flex items-center justify-between text-xs">
+            <div class="min-w-0 pr-2">
+              <div class="font-bold text-white flex items-center flex-wrap gap-1.5">
+                <span>৳${Number(p.amountBdt || 0).toLocaleString()}</span>
+                <span class="uppercase text-[10px] px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-300">${p.gateway || 'bKash'}</span>
+                <span class="text-[10px] text-zinc-400">• ${typeTag}</span>
+              </div>
+              <div class="text-[10px] font-mono text-zinc-400 mt-0.5 truncate">TrxID: ${p.trxId} • ${dateStr}</div>
+            </div>
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold border ${stColor} capitalize shrink-0">${p.status || 'pending'}</span>
+          </div>
+        `;
+      }).join('');
+    }
+
+    /* ==================== MODELS & CUSTOMERS / TRIALS ==================== */
     function populateModelSelect() {
       const sel = document.getElementById('client-model');
       if (!sel) return;
@@ -479,11 +1657,31 @@
         `<option value="Veo 3.1 Fast">Veo 3.1 Fast</option>`;
     }
 
-    function calcValidity(expStr) {
+    function calcValidity(expStr, isTrial = false) {
       if (!expStr) return { text: 'Lifetime', expired: false };
       const diff = new Date(expStr) - new Date();
       if (diff <= 0) return { text: 'Expired', expired: true };
+
+      if (isTrial || diff < 24 * 60 * 60 * 1000) {
+        const hrs = Math.floor(diff / (1000 * 60 * 60));
+        const mins = Math.ceil((diff % (1000 * 60 * 60)) / (1000 * 60));
+        if (hrs > 0) return { text: `${hrs}h ${mins}m Left`, expired: false };
+        return { text: `${mins}m Left`, expired: false };
+      }
+
       return { text: `${Math.ceil(diff / (1000 * 60 * 60 * 24))}d Left`, expired: false };
+    }
+
+    function setClientFilter(flt) {
+      currentClientFilter = flt;
+      ['all', 'trial', 'paid', 'pending', 'expired'].forEach(k => {
+        const btn = document.getElementById(`flt-${k}`);
+        if (!btn) return;
+        btn.className = k === flt
+          ? 'px-3 py-1 rounded-lg bg-zinc-800 text-white font-semibold transition'
+          : 'px-3 py-1 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-900 transition';
+      });
+      renderMyClients(document.getElementById('search-my-users').value);
     }
 
     function renderMyClients(filter = '') {
@@ -492,49 +1690,100 @@
 
       let activeCount = 0;
       let expiredCount = 0;
+      let trialCount = 0;
+      let pendingCount = 0;
 
       myClients.forEach(c => {
-        const v = calcValidity(c.expiryDate);
-        if (c.active === false || v.expired) expiredCount++;
+        const v = calcValidity(c.expiryDate, c.isTrial);
+        const isPendingPay = c.pendingVerification === true || c.blockedReason === 'PENDING_PAYMENT_VERIFY';
+        if (c.isTrial) trialCount++;
+        if (isPendingPay) pendingCount++;
+        else if (c.active === false || v.expired) expiredCount++;
         else activeCount++;
       });
 
       document.getElementById('kpi-total').textContent = myClients.length;
       document.getElementById('kpi-active').textContent = activeCount;
+      document.getElementById('kpi-trials-sub').textContent = `(${trialCount} Trials)`;
+      document.getElementById('kpi-pending-verify').textContent = pendingCount;
       document.getElementById('kpi-expired').textContent = expiredCount;
+      document.getElementById('nav-badge-trials').textContent = myClients.length;
 
-      const filtered = myClients.filter(c => (c.email || '').toLowerCase().includes((filter || '').toLowerCase()));
+      let filtered = myClients.filter(c => (c.email || '').toLowerCase().includes((filter || '').toLowerCase()));
+      if (currentClientFilter === 'trial') {
+        filtered = filtered.filter(c => c.isTrial === true);
+      } else if (currentClientFilter === 'paid') {
+        filtered = filtered.filter(c => !c.isTrial);
+      } else if (currentClientFilter === 'pending') {
+        filtered = filtered.filter(c => c.pendingVerification === true || c.blockedReason === 'PENDING_PAYMENT_VERIFY');
+      } else if (currentClientFilter === 'expired') {
+        filtered = filtered.filter(c => (c.active === false && !c.pendingVerification) || calcValidity(c.expiryDate, c.isTrial).expired);
+      }
+
       if (filtered.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="6" class="p-6 text-center text-zinc-500">কোনো কাস্টমার পাওয়া যায়নি। নতুন কাস্টমার তৈরি করতে "Create Customer Account" বাটনে ক্লিক করুন।</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="6" class="p-6 text-center text-zinc-500">কোনো অ্যাকাউন্ট পাওয়া যায়নি। নতুন কাস্টমার তৈরি করতে উপরের বাটনে ক্লিক করুন।</td></tr>`;
         return;
       }
 
       filtered.forEach(c => {
-        const v = calcValidity(c.expiryDate);
-        const devs = (c.activeDevices || []).length;
-        const isBlocked = c.active === false;
+        const v = calcValidity(c.expiryDate, c.isTrial);
+        const isPendingPay = c.pendingVerification === true || c.blockedReason === 'PENDING_PAYMENT_VERIFY';
+        const isBlocked = c.active === false && !isPendingPay;
+        const expDisplay = c.isTrial && c.expiryDate
+          ? new Date(c.expiryDate).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ` (${c.trialDurationHours || 1}h)`
+          : (c.expiryDate || 'N/A');
+
+        const typeBadge = c.isTrial
+          ? `<span class="ml-1.5 px-2 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-500/35 text-[10px] font-bold text-cyan-300">TRIAL ${c.trialDurationHours || 1}H</span>`
+          : `<span class="ml-1.5 px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/25 text-[10px] font-semibold text-emerald-300">PAID</span>`;
+
+        let billingBadge = `<span class="text-[11px] font-mono text-cyan-300">Free Trial (৳0)</span>`;
+        if (!c.isTrial) {
+          if (c.billingMode === 'due') {
+            billingBadge = `<span class="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/35 text-[10px] font-mono font-bold text-amber-300">ON DUE (৳${Number(c.packagePriceBdt || 0).toLocaleString()})</span>`;
+          } else {
+            billingBadge = `<span class="px-2 py-0.5 rounded-full bg-pink-500/15 border border-pink-500/35 text-[10px] font-mono font-bold text-pink-300">DIRECT PAY (৳${Number(c.packagePriceBdt || 0).toLocaleString()})</span>`;
+          }
+        }
+
+        let statusBadgeHtml = '';
+        if (isPendingPay) {
+          statusBadgeHtml = `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-950 text-amber-300 border border-amber-700 animate-pulse">⏳ PENDING VERIFY</span>`;
+        } else if (isBlocked || v.expired) {
+          statusBadgeHtml = `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-red-950 text-red-400 border border-red-900">${isBlocked ? (c.blockedByDue ? 'Blocked (Due)' : (c.blockedReason === 'PAYMENT_REJECTED' ? 'Pay Rejected' : 'Blocked')) : 'Expired'}</span>`;
+        } else {
+          statusBadgeHtml = `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${c.isTrial ? 'bg-cyan-950 text-cyan-300 border border-cyan-800' : 'bg-emerald-950 text-emerald-400 border border-emerald-900'}">${v.text}</span>`;
+        }
 
         const tr = document.createElement('tr');
         tr.className = "hover:bg-zinc-900/40 transition";
         tr.innerHTML = `
-          <td class="py-3 px-4 font-medium text-white">${c.email}</td>
+          <td class="py-3 px-4 font-medium text-white">
+            <div class="flex items-center flex-wrap gap-1">
+              <span>${c.email}</span>
+              ${typeBadge}
+            </div>
+          </td>
           <td class="py-3 px-4 font-mono text-zinc-400">${c.password}</td>
           <td class="py-3 px-4">
             <div class="text-purple-400 font-medium">${c.assignedModel || 'Veo 3.1'}</div>
-            <div class="text-[11px] text-amber-300 font-mono">${(c.credits ?? 0).toLocaleString()} Cr</div>
+            <div class="text-[11px] text-amber-300 font-mono">${Number(c.credits ?? 0).toLocaleString()} Cr</div>
           </td>
-          <td class="py-3 px-4 font-mono text-zinc-300">${devs}/2 Linked</td>
+          <td class="py-3 px-4">${billingBadge}</td>
           <td class="py-3 px-4">
-            <div class="text-[11px] text-zinc-400 font-mono">${c.expiryDate || 'N/A'}</div>
-            <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${isBlocked || v.expired ? 'bg-red-950 text-red-400 border border-red-900' : 'bg-emerald-950 text-emerald-400 border border-emerald-900'}">
-              ${isBlocked ? 'Blocked' : v.text}
-            </span>
+            <div class="text-[11px] text-zinc-400 font-mono">${expDisplay}</div>
+            ${statusBadgeHtml}
           </td>
-          <td class="py-3 px-4 text-right space-x-1.5 whitespace-nowrap">
-            <button onclick="openTopupModal('${c.id}')" class="px-2 py-1 bg-amber-500/20 hover:bg-amber-500 text-amber-300 hover:text-black border border-amber-500/40 rounded-lg text-[11px] font-semibold transition" title="Top-Up Credits">+Cr</button>
+          <td class="py-3 px-4 text-right space-x-1 whitespace-nowrap">
+            <button onclick="shareCustomerCredentials('${c.id}')" class="px-2.5 py-1 bg-cyan-500/15 hover:bg-cyan-500 text-cyan-300 hover:text-black border border-cyan-500/35 rounded-lg text-[11px] font-semibold transition" title="Copy Details & Website Link">Copy</button>
+            ${c.isTrial ? `<button onclick="extendTrialOneHour('${c.id}')" class="px-2 py-1 bg-zinc-800 hover:bg-zinc-700 text-cyan-300 rounded-lg text-[11px] font-semibold transition" title="Extend Trial +1 Hour">+1h</button>` : ''}
+            ${c.isTrial ? `<button onclick="openUpgradeTrialModal('${c.id}')" class="px-2 py-1 bg-emerald-500/20 hover:bg-emerald-500 text-emerald-300 hover:text-black border border-emerald-500/40 rounded-lg text-[11px] font-bold transition" title="Upgrade Trial to Paid">Upgrade</button>` : `<button onclick="openRenewPackageModal('${c.id}')" class="px-2 py-1 bg-amber-500/20 hover:bg-amber-500 text-amber-300 hover:text-black border border-amber-500/40 rounded-lg text-[11px] font-semibold transition" title="Renew / Add Package">+Pkg</button>`}
             <button onclick="resetClientDevices('${c.id}')" class="p-1.5 text-zinc-400 hover:text-cyan-400" title="Reset 2-Device Lock"><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i></button>
-            <button onclick="openEditClientModal('${c.id}')" class="p-1.5 text-zinc-400 hover:text-white" title="Edit Password / Validity"><i data-lucide="edit-2" class="w-3.5 h-3.5"></i></button>
-            <button onclick="toggleClientStatus('${c.id}', ${!isBlocked})" class="p-1.5 text-zinc-400 hover:text-yellow-400" title="Block / Unblock"><i data-lucide="power" class="w-3.5 h-3.5"></i></button>
+            <button onclick="openEditClientModal('${c.id}')" class="p-1.5 text-zinc-400 hover:text-white" title="Edit Account"><i data-lucide="edit-2" class="w-3.5 h-3.5"></i></button>
+            ${isPendingPay
+              ? `<button type="button" disabled class="p-1.5 text-amber-400/50 cursor-not-allowed" title="Waiting for Admin Payment Approval"><i data-lucide="clock" class="w-3.5 h-3.5"></i></button>`
+              : `<button onclick="toggleClientStatus('${c.id}', ${!isBlocked})" class="p-1.5 text-zinc-400 hover:text-yellow-400" title="Block / Unblock"><i data-lucide="power" class="w-3.5 h-3.5"></i></button>`
+            }
           </td>
         `;
         tbody.appendChild(tr);
@@ -544,18 +1793,256 @@
 
     document.getElementById('search-my-users').addEventListener('input', e => renderMyClients(e.target.value));
 
-    function openCreateClientModal() {
-      document.getElementById('client-modal-title').textContent = 'Create New Customer';
+    /* ==================== MODAL PACKAGE, DIRECT PAYMENT & DUE SELECTION ==================== */
+    function selectPaidPackage(pkgNum) {
+      document.getElementById('selected-package-num').value = pkgNum;
+      const c1 = document.getElementById('pkg-card-1');
+      const c2 = document.getElementById('pkg-card-2');
+      if (c1 && c2) {
+        c1.className = pkgNum === 1
+          ? 'p-3 rounded-2xl border-2 border-emerald-500 bg-emerald-500/10 text-left transition'
+          : 'p-3 rounded-2xl border border-zinc-800 bg-[#0a0a0c] hover:border-emerald-500/40 text-left transition';
+        c2.className = pkgNum === 2
+          ? 'p-3 rounded-2xl border-2 border-purple-500 bg-purple-500/15 text-left transition'
+          : 'p-3 rounded-2xl border border-zinc-800 bg-[#0a0a0c] hover:border-purple-500/40 text-left transition';
+      }
+
+      const pkg = packageRates[pkgNum] || packageRates[1];
+      const inlAmt = document.getElementById('inline-direct-amount');
+      if (inlAmt) inlAmt.textContent = `৳${pkg.priceBdt.toLocaleString()}`;
+
+      updateInlineDuePreview();
+    }
+
+    function setPaidBillingType(type) {
+      const tier = getResellerTierInfo(currentReseller);
+      if (type === 'due' && !tier.canDue) {
+        showToast('Regular Panel-এ ডিউ রাখা যাবে না! সরাসরি পেমেন্ট করুন অথবা VIP 2 / VIP 3 প্যানেল নিন।', true);
+        type = 'direct';
+      }
+
+      document.getElementById('paid-billing-type').value = type;
+      const isDue = type === 'due';
+
+      document.getElementById('bill-btn-direct').className = !isDue
+        ? 'py-2.5 px-3 rounded-xl border-2 border-pink-500 bg-pink-500/15 text-xs font-bold text-white flex items-center justify-center space-x-1.5 transition'
+        : 'py-2.5 px-3 rounded-xl border border-zinc-800 bg-[#0a0a0c] text-xs font-bold text-zinc-400 hover:text-white flex items-center justify-center space-x-1.5 transition';
+
+      const dueBtn = document.getElementById('bill-btn-due');
+      if (!tier.canDue) {
+        dueBtn.className = 'py-2.5 px-3 rounded-xl border border-zinc-800/70 bg-[#0a0a0c]/60 text-xs font-semibold text-zinc-600 cursor-not-allowed flex items-center justify-center space-x-1.5';
+        document.getElementById('bill-btn-due-label').textContent = 'Due Locked (Regular)';
+      } else {
+        dueBtn.className = isDue
+          ? 'py-2.5 px-3 rounded-xl border-2 border-amber-500 bg-amber-500/15 text-xs font-bold text-amber-200 flex items-center justify-center space-x-1.5 transition'
+          : 'py-2.5 px-3 rounded-xl border border-zinc-800 bg-[#0a0a0c] text-xs font-bold text-zinc-300 hover:border-amber-500/50 flex items-center justify-center space-x-1.5 transition';
+        document.getElementById('bill-btn-due-label').textContent = `Create on Due (${tier.short})`;
+      }
+
+      document.getElementById('inline-direct-pay-box').classList.toggle('hidden', isDue);
+      document.getElementById('inline-due-info-box').classList.toggle('hidden', !isDue);
+      updateInlineDuePreview();
+    }
+
+    function updateInlineDuePreview() {
+      if (!currentReseller) return;
+      const tier = getResellerTierInfo(currentReseller);
+      const pkgNum = Number(document.getElementById('selected-package-num')?.value || 1);
+      const pkg = packageRates[pkgNum] || packageRates[1];
+      const curDue = Number(currentReseller.dueAmount ?? 0);
+      const nextDue = curDue + pkg.priceBdt;
+
+      const tEl = document.getElementById('inl-due-tier');
+      const cEl = document.getElementById('inl-due-calc');
+      const mEl = document.getElementById('inl-due-max');
+      if (tEl) tEl.textContent = `${tier.name} (Limit: ৳${tier.limitBdt.toLocaleString()})`;
+      if (cEl) {
+        cEl.textContent = `৳${curDue.toLocaleString()} + ৳${pkg.priceBdt.toLocaleString()} = ৳${nextDue.toLocaleString()}`;
+        cEl.className = nextDue > tier.limitBdt ? 'font-mono font-bold text-red-400' : 'font-mono font-bold text-amber-300';
+      }
+      if (mEl) mEl.textContent = `৳${tier.limitBdt.toLocaleString()}`;
+    }
+
+    function selectInlineGateway(gw) {
+      if (paymentAccounts[gw] && paymentAccounts[gw].active === false) {
+        const firstAct = getActiveGateways()[0];
+        if (firstAct) gw = firstAct;
+      }
+      selectedInlineGateway = gw;
+      ['bkash', 'nagad', 'rocket', 'binance'].forEach(m => {
+        const b = document.getElementById(`inl-gw-${m}`);
+        if (!b) return;
+        const hideCls = paymentAccounts[m].active === false ? ' hidden' : '';
+        b.className = (m === gw
+          ? 'py-1.5 rounded-lg bg-pink-600 text-white font-bold transition'
+          : 'py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-semibold transition') + hideCls;
+      });
+      const info = paymentAccounts[gw] || paymentAccounts.bkash;
+      document.getElementById('inl-gw-label').textContent = info.short;
+      document.getElementById('inl-gw-number').textContent = info.number;
+    }
+
+    function copyInlineGatewayNumber() {
+      const num = document.getElementById('inl-gw-number').textContent.trim();
+      navigator.clipboard.writeText(num).then(() => showToast(`Copied: ${num}`)).catch(() => showToast(`Number: ${num}`));
+    }
+
+    function setAccountModalMode(mode) {
+      document.getElementById('client-account-mode').value = mode;
+      const isTrial = mode === 'trial';
+
+      document.getElementById('mode-btn-paid').className = !isTrial
+        ? 'py-2 rounded-lg bg-emerald-500 text-black font-bold transition'
+        : 'py-2 rounded-lg text-zinc-400 hover:text-white font-semibold transition';
+
+      document.getElementById('mode-btn-trial').className = isTrial
+        ? 'py-2 rounded-lg bg-cyan-500 text-black font-bold transition'
+        : 'py-2 rounded-lg text-zinc-400 hover:text-white font-semibold transition';
+
+      document.getElementById('paid-fields-section').classList.toggle('hidden', isTrial);
+      document.getElementById('trial-fields-section').classList.toggle('hidden', !isTrial);
+
+      const submitBtn = document.getElementById('client-submit-btn');
+      if (isTrial) {
+        document.getElementById('client-modal-title').textContent = 'Create Free Trial Account (1-3 Hours)';
+        submitBtn.className = 'px-4 py-2.5 bg-cyan-500 hover:bg-cyan-400 text-black text-xs font-bold rounded-xl shadow-lg';
+        submitBtn.textContent = 'Create Free Trial';
+      } else {
+        document.getElementById('client-modal-title').textContent = 'Create Paid Customer Account';
+        submitBtn.className = 'px-4 py-2.5 bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-bold rounded-xl shadow-lg';
+        submitBtn.textContent = 'Create Paid Account';
+      }
+    }
+
+    function setTrialHours(hrs) {
+      const safeH = [1, 2, 3].includes(Number(hrs)) ? Number(hrs) : 1;
+      document.getElementById('trial-hours-input').value = safeH;
+      document.querySelectorAll('.trial-hr-btn').forEach(b => {
+        const match = b.textContent.trim().startsWith(`${safeH} `);
+        b.className = match
+          ? 'trial-hr-btn py-2.5 bg-cyan-500/20 border border-cyan-500/50 text-cyan-200 font-bold text-xs rounded-xl'
+          : 'trial-hr-btn py-2.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-semibold text-xs rounded-xl';
+      });
+    }
+
+    function openCreateTrialModal() {
+      if (currentReseller?.blockedReason === 'DUE_OVERDUE_24H') {
+        showToast('২৪ ঘণ্টার বকেয়া পরিশোধ না করা পর্যন্ত নতুন অ্যাকাউন্ট খোলা যাবে না!', true);
+        return;
+      }
+      modalActionContext = 'create';
       document.getElementById('edit-client-id').value = '';
       document.getElementById('client-form').reset();
       document.getElementById('client-email').disabled = false;
-      document.getElementById('initial-credits-wrap').classList.remove('hidden');
-      document.getElementById('client-credits').value = 500;
+      document.getElementById('account-mode-switcher').classList.remove('hidden');
+      populateModelSelect();
+      setAccountModalMode('trial');
+      setTrialHours(1);
+      document.getElementById('client-modal').classList.replace('hidden', 'flex');
+      renderIcons();
+    }
+
+    function openCreateClientModal() {
+      if (currentReseller?.blockedReason === 'DUE_OVERDUE_24H') {
+        showToast('২৪ ঘণ্টার বকেয়া পরিশোধ না করা পর্যন্ত নতুন অ্যাকাউন্ট খোলা যাবে না!', true);
+        return;
+      }
+      modalActionContext = 'create';
+      document.getElementById('edit-client-id').value = '';
+      document.getElementById('client-form').reset();
+      document.getElementById('client-email').disabled = false;
+      document.getElementById('account-mode-switcher').classList.remove('hidden');
+      document.getElementById('package-selector-block').classList.remove('hidden');
+      document.getElementById('billing-mode-block').classList.remove('hidden');
       populateModelSelect();
 
       const nextMonth = new Date();
       nextMonth.setDate(nextMonth.getDate() + 30);
       document.getElementById('client-expiry').value = nextMonth.toISOString().split('T')[0];
+
+      setAccountModalMode('paid');
+      selectPaidPackage(1);
+      setPaidBillingType('direct');
+      syncPaymentGatewaysVisibility();
+      document.getElementById('client-modal').classList.replace('hidden', 'flex');
+      renderIcons();
+    }
+
+    function openUpgradeTrialModal(uid) {
+      const c = myClients.find(x => x.id === uid);
+      if (!c) return;
+      if (currentReseller?.blockedReason === 'DUE_OVERDUE_24H') {
+        showToast('আগে ২৪ ঘণ্টার বকেয়া পরিশোধ করুন!', true);
+        return;
+      }
+      modalActionContext = 'upgrade';
+      document.getElementById('client-form').reset();
+      document.getElementById('edit-client-id').value = c.id;
+      document.getElementById('client-email').value = c.email;
+      document.getElementById('client-email').disabled = true;
+      document.getElementById('client-password').value = c.password;
+      populateModelSelect();
+      document.getElementById('client-model').value = c.assignedModel || '';
+
+      const nextMonth = new Date();
+      nextMonth.setDate(nextMonth.getDate() + 30);
+      document.getElementById('client-expiry').value = nextMonth.toISOString().split('T')[0];
+
+      document.getElementById('account-mode-switcher').classList.add('hidden');
+      document.getElementById('paid-fields-section').classList.remove('hidden');
+      document.getElementById('trial-fields-section').classList.add('hidden');
+      document.getElementById('package-selector-block').classList.remove('hidden');
+      document.getElementById('billing-mode-block').classList.remove('hidden');
+      document.getElementById('client-account-mode').value = 'paid';
+
+      selectPaidPackage(1);
+      setPaidBillingType('direct');
+      syncPaymentGatewaysVisibility();
+
+      document.getElementById('client-modal-title').textContent = 'Upgrade Trial to Paid Package';
+      const submitBtn = document.getElementById('client-submit-btn');
+      submitBtn.className = 'px-4 py-2.5 bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-bold rounded-xl shadow-lg';
+      submitBtn.textContent = 'Upgrade to Paid';
+
+      document.getElementById('client-modal').classList.replace('hidden', 'flex');
+      renderIcons();
+    }
+
+    function openRenewPackageModal(uid) {
+      const c = myClients.find(x => x.id === uid);
+      if (!c) return;
+      if (currentReseller?.blockedReason === 'DUE_OVERDUE_24H') {
+        showToast('আগে ২৪ ঘণ্টার বকেয়া পরিশোধ করুন!', true);
+        return;
+      }
+      modalActionContext = 'renew';
+      document.getElementById('client-form').reset();
+      document.getElementById('edit-client-id').value = c.id;
+      document.getElementById('client-email').value = c.email;
+      document.getElementById('client-email').disabled = true;
+      document.getElementById('client-password').value = c.password;
+      populateModelSelect();
+      document.getElementById('client-model').value = c.assignedModel || '';
+
+      const base = (c.expiryDate && new Date(c.expiryDate) > new Date()) ? new Date(c.expiryDate) : new Date();
+      base.setDate(base.getDate() + 30);
+      document.getElementById('client-expiry').value = base.toISOString().split('T')[0];
+
+      document.getElementById('account-mode-switcher').classList.add('hidden');
+      document.getElementById('paid-fields-section').classList.remove('hidden');
+      document.getElementById('trial-fields-section').classList.add('hidden');
+      document.getElementById('package-selector-block').classList.remove('hidden');
+      document.getElementById('billing-mode-block').classList.remove('hidden');
+      document.getElementById('client-account-mode').value = 'paid';
+
+      selectPaidPackage(1);
+      setPaidBillingType('direct');
+      syncPaymentGatewaysVisibility();
+
+      document.getElementById('client-modal-title').textContent = 'Add / Renew Credit Package';
+      const submitBtn = document.getElementById('client-submit-btn');
+      submitBtn.className = 'px-4 py-2.5 bg-amber-500 hover:bg-amber-400 text-black text-xs font-bold rounded-xl shadow-lg';
+      submitBtn.textContent = 'Add Package Credits';
 
       document.getElementById('client-modal').classList.replace('hidden', 'flex');
       renderIcons();
@@ -564,15 +2051,25 @@
     function openEditClientModal(uid) {
       const c = myClients.find(x => x.id === uid);
       if (!c) return;
+      modalActionContext = 'edit';
       populateModelSelect();
-      document.getElementById('client-modal-title').textContent = 'Edit Customer';
+      document.getElementById('account-mode-switcher').classList.add('hidden');
+      document.getElementById('paid-fields-section').classList.remove('hidden');
+      document.getElementById('trial-fields-section').classList.add('hidden');
+      document.getElementById('package-selector-block').classList.add('hidden');
+      document.getElementById('billing-mode-block').classList.add('hidden');
+
+      document.getElementById('client-modal-title').textContent = 'Edit Customer Details';
       document.getElementById('edit-client-id').value = c.id;
       document.getElementById('client-email').value = c.email;
       document.getElementById('client-email').disabled = true;
       document.getElementById('client-password').value = c.password;
       document.getElementById('client-model').value = c.assignedModel || '';
-      document.getElementById('client-expiry').value = c.expiryDate || '';
-      document.getElementById('initial-credits-wrap').classList.add('hidden');
+      document.getElementById('client-expiry').value = (c.expiryDate || '').split('T')[0];
+
+      const submitBtn = document.getElementById('client-submit-btn');
+      submitBtn.className = 'px-4 py-2.5 bg-emerald-500 text-black text-xs font-bold rounded-xl';
+      submitBtn.textContent = 'Save Changes';
 
       document.getElementById('client-modal').classList.replace('hidden', 'flex');
       renderIcons();
@@ -592,14 +2089,14 @@
     document.getElementById('client-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       const editId = document.getElementById('edit-client-id').value;
+      const mode = document.getElementById('client-account-mode').value;
       const email = document.getElementById('client-email').value.trim().toLowerCase();
       const password = document.getElementById('client-password').value.trim();
       const assignedModel = document.getElementById('client-model').value;
       const expiryDate = document.getElementById('client-expiry').value;
 
-      if (editId) {
-        const target = myClients.find(x => x.id === editId);
-        if (!target) return;
+      // 1. Simple Edit (Password / Model / Expiry)
+      if (modalActionContext === 'edit' && editId) {
         await db.collection('users').doc(editId).update({
           password,
           assignedModel,
@@ -610,82 +2107,211 @@
         return;
       }
 
-      const assignCredits = Number(document.getElementById('client-credits').value || 0);
-      const walletBal = Number(currentReseller?.walletCredits ?? 0);
+      // 2. Free Trial Creation (ONLY 1h, 2h, 3h — Unlimited per day, ৳0 cost)
+      if (mode === 'trial' && modalActionContext === 'create') {
+        const dupSnap = await db.collection('users').where('email', '==', email).get();
+        if (!dupSnap.empty) {
+          showToast("এই ইমেইল দিয়ে ইতিমধ্যে একটি অ্যাকাউন্ট তৈরি আছে!", true);
+          return;
+        }
 
-      if (assignCredits <= 0) {
-        showToast("সঠিক ক্রেডিট পরিমাণ লিখুন!", true);
+        const rawH = Number(document.getElementById('trial-hours-input').value || 1);
+        const trialHours = [1, 2, 3].includes(rawH) ? rawH : 1;
+        const trialQuotaCr = Number(document.getElementById('trial-quota-select').value || 30);
+        const exactExpiryIso = new Date(Date.now() + trialHours * 60 * 60 * 1000).toISOString();
+
+        await db.collection('users').add({
+          email,
+          password,
+          assignedModel,
+          expiryDate: exactExpiryIso,
+          credits: trialQuotaCr,
+          isTrial: true,
+          trialDurationHours: trialHours,
+          active: true,
+          paymentVerified: true,
+          pendingVerification: false,
+          createdBy: currentReseller.id,
+          createdByEmail: currentReseller.email,
+          createdAt: firebase.firestore.FieldValue.serverTimestamp()
+        });
+
+        await logResellerTx('trial_created', `Free Trial (${trialHours}h): ${email}`, 0);
+        closeClientModal();
+        showToast(`${trialHours} ঘণ্টার ফ্রি ট্রায়াল অ্যাকাউন্ট তৈরি হয়েছে!`);
+        openShareCredsWithData({ email, password, assignedModel, credits: trialQuotaCr, isTrial: true, trialDurationHours: trialHours, expiryDate: exactExpiryIso, pendingVerification: false });
         return;
       }
-      if (walletBal < assignCredits) {
-        showToast("আপনার ওয়ালেটে পর্যাপ্ত ক্রেডিট নেই! অ্যাডমিনের সাথে যোগাযোগ করুন।", true);
+
+      // 3. Paid Account Creation / Upgrade / Renew (Unlimited Direct Pay or Up to Due Limit)
+      if (!expiryDate) {
+        showToast("মেয়াদের তারিখ নির্বাচন করুন!", true);
         return;
       }
 
-      // Check duplicate email across all users
-      const dupSnap = await db.collection('users').where('email', '==', email).get();
-      if (!dupSnap.empty) {
-        showToast("এই ইমেইল দিয়ে ইতিমধ্যে একটি অ্যাকাউন্ট তৈরি আছে!", true);
-        return;
+      const pkgNum = Number(document.getElementById('selected-package-num').value || 1);
+      const pkg = packageRates[pkgNum] || packageRates[1];
+      const billingType = document.getElementById('paid-billing-type').value; // 'direct' or 'due'
+      const tier = getResellerTierInfo(currentReseller);
+
+      let sender = '';
+      let trxId = '';
+
+      if (billingType === 'direct') {
+        if (getActiveGateways().length === 0) {
+          showToast('বর্তমানে কোনো ডিরেক্ট পেমেন্ট মেথড চালু নেই!', true);
+          return;
+        }
+        sender = document.getElementById('inl-sender').value.trim();
+        trxId = document.getElementById('inl-trx').value.trim().toUpperCase();
+        if (!sender || !trxId) {
+          showToast('সরাসরি পেমেন্টের জন্য প্রেরক নম্বর ও Transaction ID (TrxID) দিন!', true);
+          return;
+        }
+      } else {
+        if (!tier.canDue) {
+          showToast('Regular Panel-এ বাকি রাখা যাবে না! সরাসরি পেমেন্ট নির্বাচন করুন।', true);
+          return;
+        }
+        const curDue = Number(currentReseller.dueAmount ?? 0);
+        if (curDue + pkg.priceBdt > tier.limitBdt) {
+          showToast(`আপনার ${tier.name}-এর ডিউ লিমিট (৳${tier.limitBdt.toLocaleString()}) অতিক্রম করছে! আগে বকেয়া পরিশোধ করুন।`, true);
+          return;
+        }
       }
 
-      // Deduct from reseller wallet & create customer
-      await db.collection('moderators').doc(currentReseller.id).update({
-        walletCredits: walletBal - assignCredits
-      });
+      if (modalActionContext === 'create') {
+        const dupSnap = await db.collection('users').where('email', '==', email).get();
+        if (!dupSnap.empty) {
+          showToast("এই ইমেইল দিয়ে ইতিমধ্যে একটি অ্যাকাউন্ট তৈরি আছে!", true);
+          return;
+        }
+      }
 
-      await db.collection('users').add({
-        email,
-        password,
-        assignedModel,
-        expiryDate,
-        credits: assignCredits,
-        active: true,
-        activeDevices: [],
-        createdBy: currentReseller.id,
-        createdByEmail: currentReseller.email,
-        createdAt: firebase.firestore.FieldValue.serverTimestamp()
-      });
+      const submitBtn = document.getElementById('client-submit-btn');
+      submitBtn.disabled = true;
 
-      closeClientModal();
-      showToast(`নতুন কাস্টমার তৈরি হয়েছে (${assignCredits} Cr কাটা হয়েছে)!`);
+      try {
+        let targetUserId = editId;
+        const isDirect = billingType === 'direct';
+
+        if (modalActionContext === 'create') {
+          const userDocRef = await db.collection('users').add({
+            email,
+            password,
+            assignedModel,
+            expiryDate,
+            credits: pkg.credits,
+            packageCredits: pkg.credits,
+            packagePriceBdt: pkg.priceBdt,
+            billingMode: billingType,
+            // Direct Payment accounts stay PENDING (active: false) until Admin verifies TrxID!
+            paymentVerified: !isDirect,
+            pendingVerification: isDirect,
+            blockedReason: isDirect ? 'PENDING_PAYMENT_VERIFY' : '',
+            isTrial: false,
+            active: !isDirect,
+            activeDevices: [],
+            createdBy: currentReseller.id,
+            createdByEmail: currentReseller.email,
+            createdAt: firebase.firestore.FieldValue.serverTimestamp()
+          });
+          targetUserId = userDocRef.id;
+        } else if (modalActionContext === 'upgrade' && editId) {
+          await db.collection('users').doc(editId).update({
+            password,
+            assignedModel,
+            expiryDate,
+            credits: pkg.credits,
+            packageCredits: pkg.credits,
+            packagePriceBdt: pkg.priceBdt,
+            billingMode: billingType,
+            paymentVerified: !isDirect,
+            pendingVerification: isDirect,
+            blockedReason: isDirect ? 'PENDING_PAYMENT_VERIFY' : '',
+            isTrial: false,
+            active: !isDirect,
+            blockedByDue: false
+          });
+        } else if (modalActionContext === 'renew' && editId) {
+          if (isDirect) {
+            // Keep existing account state until Admin verifies the renewal TrxID
+            await db.collection('users').doc(editId).update({
+              password,
+              assignedModel,
+              pendingVerification: true
+            });
+          } else {
+            await db.collection('users').doc(editId).update({
+              password,
+              assignedModel,
+              expiryDate,
+              credits: firebase.firestore.FieldValue.increment(pkg.credits),
+              packageCredits: pkg.credits,
+              packagePriceBdt: pkg.priceBdt,
+              billingMode: 'due',
+              active: true
+            });
+          }
+        }
+
+        if (billingType === 'due') {
+          const resRef = db.collection('moderators').doc(currentReseller.id);
+          await db.runTransaction(async (tx) => {
+            const snap = await tx.get(resRef);
+            if (!snap.exists) return;
+            const d = snap.data() || {};
+            const curDue = Number(d.dueAmount ?? 0);
+            const deadline = (curDue > 0 && d.dueDeadline) ? Number(d.dueDeadline) : (Date.now() + 24 * 60 * 60 * 1000);
+            tx.update(resRef, {
+              dueAmount: curDue + pkg.priceBdt,
+              dueDeadline: deadline
+            });
+          });
+          await logResellerTx('account_due', `On Due (${pkg.credits.toLocaleString()} Cr): ${email} (+৳${pkg.priceBdt})`, pkg.priceBdt);
+        } else {
+          await db.collection('reseller_due_payments').add({
+            resellerId: currentReseller.id,
+            resellerEmail: currentReseller.email,
+            paymentType: 'direct_account',
+            subAction: modalActionContext,
+            targetUserId,
+            targetCustomerEmail: email,
+            packageCredits: pkg.credits,
+            pendingRenewCredits: modalActionContext === 'renew' ? pkg.credits : 0,
+            pendingRenewExpiry: modalActionContext === 'renew' ? expiryDate : '',
+            amountBdt: pkg.priceBdt,
+            gateway: selectedInlineGateway,
+            senderNumber: sender,
+            trxId,
+            note: `Direct Pay for ${email} (${pkg.credits.toLocaleString()} Cr)`,
+            status: 'pending',
+            createdAtMs: Date.now(),
+            createdAt: firebase.firestore.FieldValue.serverTimestamp()
+          });
+          await logResellerTx('account_direct', `Direct Pay Pending (${pkg.credits.toLocaleString()} Cr): ${email} (৳${pkg.priceBdt} · Trx: ${trxId})`, pkg.priceBdt);
+        }
+
+        closeClientModal();
+        showToast(billingType === 'due'
+          ? `বকেয়া হিসাবে অ্যাকাউন্ট তৈরি হয়েছে (+৳${pkg.priceBdt} Due)! ২৪ ঘণ্টার মধ্যে পরিশোধ করুন।`
+          : `অ্যাকাউন্ট পেন্ডিং অবস্থায় তৈরি হয়েছে! অ্যাডমিন পেমেন্ট অ্যাপ্রুভ করলেই লগইন চালু হবে।`
+        );
+        openShareCredsWithData({
+          email,
+          password,
+          assignedModel,
+          credits: pkg.credits,
+          isTrial: false,
+          expiryDate,
+          pendingVerification: isDirect
+        });
+      } catch (err) {
+        showToast('ত্রুটি হয়েছে: ' + err.message, true);
+      } finally {
+        submitBtn.disabled = false;
+      }
     });
-
-    function openTopupModal(uid) {
-      const c = myClients.find(x => x.id === uid);
-      if (!c) return;
-      document.getElementById('topup-uid').value = uid;
-      document.getElementById('topup-desc').textContent = `Customer: ${c.email} (Current: ${c.credits ?? 0} Cr) • Your Wallet: ${currentReseller.walletCredits ?? 0} Cr`;
-      document.getElementById('topup-amount').value = 500;
-      document.getElementById('topup-modal').classList.replace('hidden', 'flex');
-      renderIcons();
-    }
-    function closeTopupModal() {
-      document.getElementById('topup-modal').classList.replace('flex', 'hidden');
-    }
-
-    async function confirmTopupTransfer() {
-      const uid = document.getElementById('topup-uid').value;
-      const amount = Number(document.getElementById('topup-amount').value || 0);
-      const c = myClients.find(x => x.id === uid);
-      const walletBal = Number(currentReseller?.walletCredits ?? 0);
-
-      if (!c || amount <= 0) return;
-      if (walletBal < amount) {
-        showToast("আপনার ওয়ালেটে পর্যাপ্ত ক্রেডিট নেই!", true);
-        return;
-      }
-
-      await db.collection('moderators').doc(currentReseller.id).update({
-        walletCredits: walletBal - amount
-      });
-      await db.collection('users').doc(uid).update({
-        credits: Number(c.credits ?? 0) + amount
-      });
-
-      closeTopupModal();
-      showToast(`${c.email}-এ ${amount} Cr যোগ করা হয়েছে!`);
-    }
 
     function resetClientDevices(uid) {
       openConf("Reset 2-Device Lock?", "গ্রাহকের পুরনো ডিভাইস লক রিসেট করলে সে নতুন ডিভাইস থেকে লগইন করতে পারবে।", async () => {
@@ -698,8 +2324,156 @@
     }
 
     async function toggleClientStatus(uid, nextActive) {
-      await db.collection('users').doc(uid).update({ active: nextActive });
+      const c = myClients.find(x => x.id === uid);
+      if (c && (c.pendingVerification === true || c.blockedReason === 'PENDING_PAYMENT_VERIFY')) {
+        showToast('অ্যাডমিন পেমেন্ট ভেরিফাই না করা পর্যন্ত এই অ্যাকাউন্ট আনব্লক করা যাবে না!', true);
+        return;
+      }
+      await db.collection('users').doc(uid).update({
+        active: nextActive,
+        blockedByDue: false,
+        blockedReason: ''
+      });
       showToast(nextActive ? "কাস্টমার আনব্লক হয়েছে!" : "কাস্টমার ব্লক করা হয়েছে!");
+    }
+
+    async function logResellerTx(type, label, amountBdt) {
+      if (!currentReseller) return;
+      await db.collection('reseller_transactions').add({
+        resellerId: currentReseller.id,
+        type,
+        label,
+        amountBdt: Number(amountBdt || 0),
+        createdAtMs: Date.now()
+      }).catch(() => {});
+    }
+
+    function renderResellerLedger() {
+      const box = document.getElementById('reseller-ledger-list');
+      if (!box) return;
+      if (ledgerLogs.length === 0) {
+        box.innerHTML = `<p class="text-xs text-zinc-500">কোনো লেনদেনের রেকর্ড পাওয়া যায়নি।</p>`;
+        return;
+      }
+      box.innerHTML = ledgerLogs.slice(0, 25).map(item => {
+        const amt = Number(item.amountBdt ?? item.amountCr ?? 0);
+        const badgeColor = amt > 0 ? 'text-amber-300' : (amt < 0 ? 'text-emerald-400' : 'text-cyan-300');
+        const amtText = amt === 0 ? '৳0 (Trial)' : `৳${Math.abs(amt).toLocaleString()}`;
+        const dt = item.createdAtMs ? new Date(item.createdAtMs).toLocaleString() : '';
+        return `
+          <div class="p-2.5 rounded-xl bg-[#0a0a0c] border border-zinc-800/90 flex items-center justify-between text-xs">
+            <div class="min-w-0 pr-2">
+              <div class="text-zinc-200 font-medium truncate">${item.label || item.type}</div>
+              <div class="text-[10px] font-mono text-zinc-500">${dt}</div>
+            </div>
+            <span class="font-mono font-bold ${badgeColor} shrink-0">${amtText}</span>
+          </div>
+        `;
+      }).join('');
+    }
+
+    /* ==================== MODERNIZED SHAREABLE CREDENTIALS & WEBSITE LINK MODAL ==================== */
+    function openShareCredsWithData(c) {
+      const isPending = c.pendingVerification === true || c.blockedReason === 'PENDING_PAYMENT_VERIFY';
+      const statusPill = document.getElementById('rcpt-status-pill');
+      const creditsPill = document.getElementById('rcpt-credits-pill');
+      const valPill = document.getElementById('rcpt-validity-pill');
+
+      if (statusPill) {
+        statusPill.textContent = isPending ? '⏳ Pending Payment Verify' : '✅ Active & Ready';
+        statusPill.className = isPending ? 'text-xs font-bold text-amber-300 mt-0.5' : 'text-xs font-bold text-emerald-400 mt-0.5';
+      }
+      if (creditsPill) creditsPill.textContent = `${Number(c.credits ?? 0).toLocaleString()} Cr`;
+
+      const validityText = c.isTrial
+        ? `${c.trialDurationHours || 1} Hour(s) Free Trial (Expires: ${new Date(c.expiryDate).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})`
+        : `Valid Until: ${c.expiryDate || 'Lifetime'}`;
+      if (valPill) valPill.textContent = c.isTrial ? `${c.trialDurationHours || 1} Hour(s) Trial` : (c.expiryDate || 'Lifetime');
+
+      const pendingLine = isPending
+        ? `⏳ Status: Pending Payment Verification (অ্যাডমিন পেমেন্ট অ্যাপ্রুভ করার সাথে সাথেই লগইন করতে পারবেন)\n`
+        : `✅ Status: Active & Ready to Use\n`;
+
+      const msg = [
+        `━━━━━━━━━━━━━━━━━━━━━━`,
+        `✨ ${studioPublicSiteName} - Login Access ✨`,
+        `━━━━━━━━━━━━━━━━━━━━━━`,
+        `🌐 Website Link: ${mainCustomerWebsiteUrl}`,
+        `📧 Email: ${c.email}`,
+        `🔑 Password: ${c.password}`,
+        `🤖 AI Model: ${c.assignedModel || 'Veo 3.1 Ultra'}`,
+        `💎 Credits: ${Number(c.credits ?? 0).toLocaleString()} Cr`,
+        `⏳ Validity: ${validityText}`,
+        pendingLine.trim(),
+        ``,
+        `📌 ব্যবহারের নির্দেশনা (Instructions):`,
+        `১. উপরের ওয়েবসাইট লিংকে প্রবেশ করে আপনার Email ও Password দিয়ে লগইন করুন।`,
+        `২. লগইন করার পর '+ New Project' খুলে পছন্দমতো Aspect Ratio (16:9 / 9:16) এবং মডেল সিলেক্ট করে ভিডিও জেনারেট করুন।`,
+        `৩. একটি অ্যাকাউন্ট সর্বোচ্চ ২টি ডিভাইসে ব্যবহার করা যাবে।`,
+        `━━━━━━━━━━━━━━━━━━━━━━`
+      ].join('\n');
+
+      document.getElementById('share-creds-text').value = msg;
+      document.getElementById('copy-receipt-lbl').textContent = 'Copy Full Details';
+      document.getElementById('share-creds-modal').classList.replace('hidden', 'flex');
+      renderIcons();
+    }
+
+    function shareCustomerCredentials(uid) {
+      const c = myClients.find(x => x.id === uid);
+      if (!c) return;
+      openShareCredsWithData(c);
+    }
+
+    function closeShareCredsModal() {
+      document.getElementById('share-creds-modal').classList.replace('flex', 'hidden');
+    }
+
+    function copyShareCredsBox() {
+      const txt = document.getElementById('share-creds-text').value;
+      navigator.clipboard.writeText(txt).then(() => {
+        document.getElementById('copy-receipt-lbl').textContent = 'Copied ✓';
+        showToast('মেইন ওয়েবসাইট লিংক ও নির্দেশনাসহ লগইন তথ্য কপি হয়েছে!');
+      }).catch(() => {
+        showToast('Select & copy the text above.');
+      });
+    }
+
+    function shareCredsOnWhatsApp() {
+      const txt = document.getElementById('share-creds-text').value;
+      window.open(`https://wa.me/?text=${encodeURIComponent(txt)}`, '_blank');
+    }
+
+    async function extendTrialOneHour(uid) {
+      const c = myClients.find(x => x.id === uid);
+      if (!c) return;
+      const baseMs = Math.max(Date.now(), new Date(c.expiryDate || Date.now()).getTime());
+      const nextIso = new Date(baseMs + 60 * 60 * 1000).toISOString();
+      const nextHours = Number(c.trialDurationHours || 1) + 1;
+      await db.collection('users').doc(uid).update({
+        expiryDate: nextIso,
+        trialDurationHours: nextHours,
+        active: true
+      });
+      showToast(`${c.email}-এর ট্রায়াল +১ ঘণ্টা বাড়ানো হয়েছে (৳0)!`);
+    }
+
+    function cleanExpiredTrials() {
+      const expiredTrials = myClients.filter(c => c.isTrial === true && calcValidity(c.expiryDate, true).expired);
+      if (expiredTrials.length === 0) {
+        showToast('কোনো এক্সপায়ার্ড ট্রায়াল অ্যাকাউন্ট নেই।');
+        return;
+      }
+      openConf(
+        `Delete ${expiredTrials.length} Expired Trial(s)?`,
+        `মেয়াদ শেষ হয়ে যাওয়া ${expiredTrials.length}টি ট্রায়াল অ্যাকাউন্ট তালিকা থেকে মুছে ফেলতে চান?`,
+        async () => {
+          const batch = db.batch();
+          expiredTrials.forEach(t => batch.delete(db.collection('users').doc(t.id)));
+          await batch.commit();
+          showToast(`${expiredTrials.length}টি এক্সপায়ার্ড ট্রায়াল ডিলিট হয়েছে!`);
+        }
+      );
     }
 
     checkResellerSession();
