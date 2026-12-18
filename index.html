@@ -955,9 +955,31 @@
 
     if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
     const db = firebase.firestore();
-    try {
-      db.enablePersistence({ synchronizeTabs: true }).catch(() => {});
-    } catch (e) {}
+
+    function withTimeout(promise, ms = 12000, label = 'সার্ভার রিকোয়েস্ট') {
+      let timerId = null;
+      const timeoutP = new Promise((_, reject) => {
+        timerId = setTimeout(() => reject(new Error(`${label} টাইমআউট হয়েছে (${Math.round(ms / 1000)}s)। ইন্টারনেট বা Firebase কোটা চেক করুন।`)), ms);
+      });
+      return Promise.race([promise, timeoutP]).finally(() => {
+        if (timerId) clearTimeout(timerId);
+      });
+    }
+
+    function formatFsError(err) {
+      const code = String(err?.code || '').toLowerCase();
+      const msg = String(err?.message || err || 'Unknown error');
+      if (code.includes('resource-exhausted') || msg.toLowerCase().includes('quota')) {
+        return 'Firebase দৈনিক কোটা পূর্ণ (resource-exhausted)!';
+      }
+      if (code.includes('permission-denied') || msg.toLowerCase().includes('insufficient permissions')) {
+        return 'Firestore পারমিশন আটকাচ্ছে (permission-denied)!';
+      }
+      if (code.includes('unavailable') || code.includes('deadline-exceeded')) {
+        return 'সার্ভার সংযোগ ধীর বা বিচ্ছিন্ন (' + code + ') — আবার চেষ্টা করুন।';
+      }
+      return msg;
+    }
 
     function escHtml(s) {
       return String(s ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[m]));
@@ -1167,11 +1189,50 @@
     let clientsSnapshotArrived = false;
     let clientsFallbackTimer = null;
 
+    let activeResellerTab = 'customers';
+    const resDirtyTabs = { customers: false, due: false, checkout: false };
+    let resClientsRenderTimer = null;
+    let resCacheWriteTimer = null;
+    let resSearchTimer = null;
+    let resSecondaryTimer = null;
+    let resLedgerLoaded = false;
+
     const RES_CACHE_KEYS = {
-      clientsPrefix: 'flow_res_cache_clients_v1_',
-      models: 'flow_res_cache_models_v1',
+      clientsPrefix: 'flow_res_cache_clients_v2_',
+      models: 'flow_res_cache_models_v2',
       site: 'flow_res_cache_site_v2'
     };
+
+    function getDocSortMs(u) {
+      if (!u) return 0;
+      if (typeof u.createdAtMs === 'number') return u.createdAtMs;
+      if (u.createdAt && typeof u.createdAt.toMillis === 'function') return u.createdAt.toMillis();
+      if (u.createdAt && typeof u.createdAt.seconds === 'number') return u.createdAt.seconds * 1000;
+      return 0;
+    }
+
+    function scheduleCacheSaveClients(resId) {
+      if (!resId) return;
+      if (resCacheWriteTimer) clearTimeout(resCacheWriteTimer);
+      resCacheWriteTimer = setTimeout(() => {
+        try {
+          const newestFirst = [...myClients].sort((a, b) => getDocSortMs(b) - getDocSortMs(a)).slice(0, 500);
+          localStorage.setItem(RES_CACHE_KEYS.clientsPrefix + resId, JSON.stringify(newestFirst));
+        } catch(e) {}
+      }, 350);
+    }
+
+    function scheduleResellerClientsRender() {
+      if (activeResellerTab !== 'customers') {
+        resDirtyTabs.customers = true;
+        return;
+      }
+      if (resClientsRenderTimer) clearTimeout(resClientsRenderTimer);
+      resClientsRenderTimer = setTimeout(() => {
+        resDirtyTabs.customers = false;
+        renderMyClients(document.getElementById('search-my-users').value);
+      }, 90);
+    }
 
     function sanitizeDomain(raw) {
       let d = String(raw || '').trim().toLowerCase();
@@ -1287,17 +1348,22 @@
       if (btn) btn.disabled = true;
       updateResSyncBadge('Refreshing...', 'syncing');
       try {
-        const snap = await db.collection('users').where('createdBy', '==', currentReseller.id).get({ source: 'server' });
+        const snap = await withTimeout(
+          db.collection('users').where('createdBy', '==', currentReseller.id).get(),
+          10000,
+          'কাস্টমার লোড'
+        );
         myClients = [];
         snap.forEach(d => myClients.push({ id: d.id, ...d.data() }));
+        myClients.sort((a, b) => getDocSortMs(b) - getDocSortMs(a));
         clientsSnapshotArrived = true;
-        try { localStorage.setItem(RES_CACHE_KEYS.clientsPrefix + currentReseller.id, JSON.stringify(myClients.slice(0, 500))); } catch(e) {}
+        scheduleCacheSaveClients(currentReseller.id);
         renderMyClients(document.getElementById('search-my-users').value);
         updateResSyncBadge(`Live • ${myClients.length} Users`, 'live');
         showToast('কাস্টমার লিস্ট রিফ্রেশ হয়েছে!');
       } catch(err) {
         updateResSyncBadge('Sync Error', 'error');
-        showToast('লোড ত্রুটি: ' + (err.message || err), true);
+        showToast('লোড ত্রুটি: ' + formatFsError(err), true);
       } finally {
         if (btn) btn.disabled = false;
       }
@@ -1360,10 +1426,12 @@
         clearInterval(dueCountdownInterval);
         dueCountdownInterval = null;
       }
-      if (clientsFallbackTimer) {
-        clearTimeout(clientsFallbackTimer);
-        clientsFallbackTimer = null;
-      }
+      if (clientsFallbackTimer) { clearTimeout(clientsFallbackTimer); clientsFallbackTimer = null; }
+      if (resSecondaryTimer) { clearTimeout(resSecondaryTimer); resSecondaryTimer = null; }
+      if (resClientsRenderTimer) { clearTimeout(resClientsRenderTimer); resClientsRenderTimer = null; }
+      if (resCacheWriteTimer) { clearTimeout(resCacheWriteTimer); resCacheWriteTimer = null; }
+      if (resSearchTimer) { clearTimeout(resSearchTimer); resSearchTimer = null; }
+      resLedgerLoaded = false;
     }
 
     function handleResellerLogout(reason) {
@@ -1451,6 +1519,7 @@
     });
 
     function switchResellerTab(tab) {
+      activeResellerTab = tab;
       const tabs = ['customers', 'due', 'checkout'];
       tabs.forEach(t => {
         document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== tab);
@@ -1469,19 +1538,51 @@
       };
       document.getElementById('header-page-title').textContent = titles[tab] || 'Reseller Portal';
 
-      if (tab === 'checkout') syncCheckoutSummary();
+      if (tab === 'customers' && resDirtyTabs.customers) {
+        resDirtyTabs.customers = false;
+        renderMyClients(document.getElementById('search-my-users').value);
+      } else if (tab === 'due') {
+        if (!resLedgerLoaded) loadResellerLedgerOnce();
+        else if (resDirtyTabs.due) { resDirtyTabs.due = false; renderResellerLedger(); }
+      } else if (tab === 'checkout') {
+        syncCheckoutSummary();
+        if (resDirtyTabs.checkout) { resDirtyTabs.checkout = false; renderDuePaymentHistory(); }
+      }
 
       const sb = document.getElementById('reseller-sidebar');
       if (!sb.classList.contains('-translate-x-full') && window.innerWidth < 1024) {
         toggleMobileSidebar();
       }
-      renderIcons();
+      renderIcons(document.getElementById(`tab-${tab}`) || document);
+    }
+
+    async function loadResellerLedgerOnce(force = false) {
+      if (!currentReseller) return;
+      if (resLedgerLoaded && !force) return;
+      try {
+        const snap = await withTimeout(
+          db.collection('reseller_transactions').where('resellerId', '==', currentReseller.id).get(),
+          8000,
+          'লেজার লোড'
+        );
+        ledgerLogs = [];
+        snap.forEach(d => ledgerLogs.push({ id: d.id, ...d.data() }));
+        ledgerLogs.sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+        resLedgerLoaded = true;
+        resDirtyTabs.due = false;
+        renderResellerLedger();
+      } catch (err) {
+        console.warn('ledger load error:', err);
+      }
     }
 
     function startResellerDashboard() {
       stopListeners();
       clientsSnapshotArrived = false;
       myClients = [];
+      resDirtyTabs.customers = false;
+      resDirtyTabs.due = false;
+      resDirtyTabs.checkout = false;
       document.getElementById('reseller-auth-screen').classList.add('hidden');
       document.getElementById('reseller-main-app').classList.remove('hidden');
       document.getElementById('side-reseller-email').textContent = currentReseller.email;
@@ -1491,38 +1592,21 @@
       hydrateResellerCache();
       updateResSyncBadge(myClients.length ? `Syncing • ${myClients.length} Cached` : 'Syncing...', 'syncing');
 
-      // 1. PRIORITY: Strict Data Isolation — only customers created by THIS reseller
+      // 1. PRIORITY: Strict Data Isolation — only customers created by THIS reseller (no persistence rollback race)
       const activeResellerId = currentReseller.id;
       unsubs.push(db.collection('users').where('createdBy', '==', activeResellerId).onSnapshot(snap => {
         clientsSnapshotArrived = true;
-        if (clientsFallbackTimer) { clearTimeout(clientsFallbackTimer); clientsFallbackTimer = null; }
         myClients = [];
         snap.forEach(d => myClients.push({ id: d.id, ...d.data() }));
-        try { localStorage.setItem(RES_CACHE_KEYS.clientsPrefix + activeResellerId, JSON.stringify(myClients.slice(0, 500))); } catch(e) {}
-        renderMyClients(document.getElementById('search-my-users').value);
+        myClients.sort((a, b) => getDocSortMs(b) - getDocSortMs(a));
+        scheduleCacheSaveClients(activeResellerId);
+        scheduleResellerClientsRender();
         updateResSyncBadge(`Live • ${myClients.length} Users`, 'live');
       }, err => {
         console.warn('reseller users onSnapshot error:', err);
         updateResSyncBadge('Read Error', 'error');
-        showToast('কাস্টমার লিস্ট লোড হয়নি: ' + (err.message || err), true);
+        showToast('কাস্টমার লিস্ট লোড হয়নি: ' + formatFsError(err), true);
       }));
-
-      // Fallback direct server fetch if initial snapshot stalls >2.2s
-      clientsFallbackTimer = setTimeout(async () => {
-        if (clientsSnapshotArrived || !currentReseller) return;
-        try {
-          const snap = await db.collection('users').where('createdBy', '==', activeResellerId).get({ source: 'server' });
-          if (clientsSnapshotArrived) return;
-          clientsSnapshotArrived = true;
-          myClients = [];
-          snap.forEach(d => myClients.push({ id: d.id, ...d.data() }));
-          try { localStorage.setItem(RES_CACHE_KEYS.clientsPrefix + activeResellerId, JSON.stringify(myClients.slice(0, 500))); } catch(e) {}
-          renderMyClients(document.getElementById('search-my-users').value);
-          updateResSyncBadge(`Live • ${myClients.length} Users`, 'live');
-        } catch(e) {
-          console.warn('reseller server fallback error:', e);
-        }
-      }, 2200);
 
       // 2. Active Models List
       unsubs.push(db.collection('models').onSnapshot(snap => {
@@ -1551,15 +1635,20 @@
         await checkAndEnforce24HourDueRule();
       }, err => console.warn('moderator watchdog error:', err)));
 
-      // 4. Secondary streams staggered slightly so customer table draws instantly
-      const secTimer = setTimeout(() => {
+      // 4. Secondary streams staggered slightly; ledger lazy-loads when opening 'due' tab
+      resSecondaryTimer = setTimeout(() => {
         if (!currentReseller || currentReseller.id !== activeResellerId) return;
 
         unsubs.push(db.collection('reseller_due_payments').where('resellerId', '==', activeResellerId).onSnapshot(snap => {
           duePayments = [];
           snap.forEach(d => duePayments.push({ id: d.id, ...d.data() }));
           duePayments.sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
-          renderDuePaymentHistory();
+          if (activeResellerTab === 'checkout') {
+            resDirtyTabs.checkout = false;
+            renderDuePaymentHistory();
+          } else {
+            resDirtyTabs.checkout = true;
+          }
         }, err => console.warn('due payments listener error:', err)));
 
         unsubs.push(db.collection('settings').doc('reseller_notice').onSnapshot(doc => {
@@ -1574,17 +1663,10 @@
             banner.classList.add('hidden');
           }
         }, err => console.warn('notice listener error:', err)));
-
-        unsubs.push(db.collection('reseller_transactions').where('resellerId', '==', activeResellerId).onSnapshot(snap => {
-          ledgerLogs = [];
-          snap.forEach(d => ledgerLogs.push({ id: d.id, ...d.data() }));
-          ledgerLogs.sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
-          renderResellerLedger();
-        }, err => console.warn('ledger listener error:', err)));
-      }, 100);
-      unsubs.push(() => clearTimeout(secTimer));
+      }, 150);
 
       dueCountdownInterval = setInterval(() => {
+        if (document.hidden) return;
         updateLiveCountdownTick();
       }, 1000);
 
@@ -1595,7 +1677,7 @@
       if (currentReseller.blockedReason === 'DUE_OVERDUE_24H') {
         switchResellerTab('checkout');
       }
-      renderIcons();
+      renderIcons(document.getElementById('reseller-main-app'));
     }
 
     function formatRemainingDuration(ms) {
@@ -1697,16 +1779,16 @@
     function updateLiveCountdownTick() {
       if (!currentReseller) return;
       const dueBdt = Number(currentReseller.dueAmount ?? 0);
+      if (dueBdt <= 0) return;
       const deadline = Number(currentReseller.dueDeadline || 0);
-
-      if (dueBdt > 0 && deadline > 0) {
-        const rem = deadline - Date.now();
-        if (rem <= 0) {
-          document.getElementById('banner-countdown-timer').textContent = 'OVERDUE!';
-          checkAndEnforce24HourDueRule();
-        } else {
-          document.getElementById('banner-countdown-timer').textContent = `${formatRemainingDuration(rem)} left`;
-        }
+      if (deadline <= 0) return;
+      const el = document.getElementById('banner-countdown-timer');
+      const rem = deadline - Date.now();
+      if (rem <= 0) {
+        if (el) el.textContent = 'OVERDUE!';
+        checkAndEnforce24HourDueRule();
+      } else if (el) {
+        el.textContent = `${formatRemainingDuration(rem)} left`;
       }
     }
 
@@ -1851,7 +1933,10 @@
       btn.disabled = true;
 
       try {
-        await db.collection('reseller_due_payments').add({
+        const nowMs = Date.now();
+        const batch = db.batch();
+        const payRef = db.collection('reseller_due_payments').doc();
+        batch.set(payRef, {
           resellerId: currentReseller.id,
           resellerEmail: currentReseller.email,
           paymentType: 'due_settlement',
@@ -1861,25 +1946,35 @@
           trxId,
           note: note || 'Due Balance Settlement',
           status: 'pending',
-          createdAtMs: Date.now(),
+          createdAtMs: nowMs,
           createdAt: firebase.firestore.FieldValue.serverTimestamp()
         });
-
-        await db.collection('moderators').doc(currentReseller.id).update({
+        batch.update(db.collection('moderators').doc(currentReseller.id), {
           pendingDuePayment: true,
           lastPaymentTrxId: trxId,
           lastPaymentAmountBdt: payAmount,
           lastPaymentGateway: selectedGateway,
-          lastPaymentAt: Date.now()
+          lastPaymentAt: nowMs
         });
+        const txLabel = `Submitted Due Payment: ৳${payAmount.toLocaleString()} (Trx: ${trxId})`;
+        batch.set(db.collection('reseller_transactions').doc(), {
+          resellerId: currentReseller.id,
+          type: 'due_payment_submitted',
+          label: txLabel,
+          amountBdt: Number(payAmount || 0),
+          createdAtMs: nowMs
+        });
+        await withTimeout(batch.commit(), 12000, 'পেমেন্ট সাবমিট');
 
-        await logResellerTx('due_payment_submitted', `Submitted Due Payment: ৳${payAmount.toLocaleString()} (Trx: ${trxId})`, payAmount);
+        ledgerLogs.unshift({ resellerId: currentReseller.id, type: 'due_payment_submitted', label: txLabel, amountBdt: Number(payAmount || 0), createdAtMs: nowMs });
+        if (activeResellerTab === 'due') renderResellerLedger();
+        else resDirtyTabs.due = true;
 
         document.getElementById('chk-trx-id').value = '';
         document.getElementById('chk-note').value = '';
         showToast('পেমেন্ট তথ্য সফলভাবে সাবমিট হয়েছে! অ্যাডমিন যাচাই করে ডিউ ক্লিয়ার ও আনলক করবেন।');
       } catch (err) {
-        showToast('পেমেন্ট সাবমিট ব্যর্থ হয়েছে: ' + err.message, true);
+        showToast('পেমেন্ট সাবমিট ব্যর্থ: ' + formatFsError(err), true);
       } finally {
         btn.disabled = false;
       }
@@ -2091,7 +2186,11 @@
       renderIcons(tbody);
     }
 
-    document.getElementById('search-my-users').addEventListener('input', e => renderMyClients(e.target.value));
+    document.getElementById('search-my-users').addEventListener('input', e => {
+      const val = e.target.value;
+      if (resSearchTimer) clearTimeout(resSearchTimer);
+      resSearchTimer = setTimeout(() => renderMyClients(val), 120);
+    });
 
     /* ==================== MODAL PACKAGE, DIRECT PAYMENT & DUE SELECTION ==================== */
     function selectPaidPackage(pkgNum) {
@@ -2478,24 +2577,28 @@
             showToast('মেয়াদের তারিখ নির্বাচন করুন!', true);
             return;
           }
-          await db.collection('users').doc(editId).update({
+          await withTimeout(db.collection('users').doc(editId).update({
             password,
             assignedModel,
             expiryDate
-          });
+          }), 12000, 'কাস্টমার আপডেট');
           closeClientModal();
           showToast("কাস্টমার তথ্য আপডেট হয়েছে!");
           return;
         }
 
-        // 2. Free Trial Creation (1h, 2h, 3h — ৳0 cost)
+        // 2. Free Trial Creation (1h, 2h, 3h — single atomic batch!)
         if (mode === 'trial' && modalActionContext === 'create') {
           const dupMem = myClients.some(u => (u.email || '').trim().toLowerCase() === email);
           if (dupMem) {
             showToast("এই ইমেইল দিয়ে ইতিমধ্যে একটি অ্যাকাউন্ট তৈরি আছে!", true);
             return;
           }
-          const dupSnap = await db.collection('users').where('email', '==', email).get();
+          const dupSnap = await withTimeout(
+            db.collection('users').where('email', '==', email).limit(1).get(),
+            6000,
+            'ইমেইল যাচাই'
+          );
           if (!dupSnap.empty) {
             showToast("এই ইমেইল দিয়ে ইতিমধ্যে একটি অ্যাকাউন্ট তৈরি আছে!", true);
             return;
@@ -2504,9 +2607,12 @@
           const rawH = Number(document.getElementById('trial-hours-input').value || 1);
           const trialHours = [1, 2, 3].includes(rawH) ? rawH : 1;
           const trialQuotaCr = Number(document.getElementById('trial-quota-select').value || 30);
-          const exactExpiryIso = new Date(Date.now() + trialHours * 60 * 60 * 1000).toISOString();
+          const nowMs = Date.now();
+          const exactExpiryIso = new Date(nowMs + trialHours * 60 * 60 * 1000).toISOString();
 
-          await db.collection('users').add({
+          const batch = db.batch();
+          const newUserRef = db.collection('users').doc();
+          batch.set(newUserRef, {
             email,
             password,
             assignedModel,
@@ -2524,17 +2630,29 @@
             blockedReason: '',
             createdBy: currentReseller.id,
             createdByEmail: currentReseller.email,
+            createdAtMs: nowMs,
             createdAt: firebase.firestore.FieldValue.serverTimestamp()
           });
+          const txLabel = `Free Trial (${trialHours}h): ${email}`;
+          batch.set(db.collection('reseller_transactions').doc(), {
+            resellerId: currentReseller.id,
+            type: 'trial_created',
+            label: txLabel,
+            amountBdt: 0,
+            createdAtMs: nowMs
+          });
+          await withTimeout(batch.commit(), 12000, 'ট্রায়াল অ্যাকাউন্ট সেভ');
 
-          await logResellerTx('trial_created', `Free Trial (${trialHours}h): ${email}`, 0);
+          ledgerLogs.unshift({ resellerId: currentReseller.id, type: 'trial_created', label: txLabel, amountBdt: 0, createdAtMs: nowMs });
+          resDirtyTabs.due = true;
+
           closeClientModal();
           showToast(`${trialHours} ঘণ্টার ফ্রি ট্রায়াল অ্যাকাউন্ট তৈরি হয়েছে!`);
           openShareCredsWithData({ email, password, assignedModel, credits: trialQuotaCr, isTrial: true, trialDurationHours: trialHours, expiryDate: exactExpiryIso, pendingVerification: false });
           return;
         }
 
-        // 3. Paid Account Creation / Upgrade / Renew
+        // 3. Paid Account Creation / Upgrade / Renew (single atomic batch!)
         const expiryDate = dateVal;
         if (!expiryDate) {
           showToast("মেয়াদের তারিখ নির্বাচন করুন!", true);
@@ -2578,18 +2696,26 @@
             showToast("এই ইমেইল দিয়ে ইতিমধ্যে একটি অ্যাকাউন্ট তৈরি আছে!", true);
             return;
           }
-          const dupSnap = await db.collection('users').where('email', '==', email).get();
+          const dupSnap = await withTimeout(
+            db.collection('users').where('email', '==', email).limit(1).get(),
+            6000,
+            'ইমেইল যাচাই'
+          );
           if (!dupSnap.empty) {
             showToast("এই ইমেইল দিয়ে ইতিমধ্যে একটি অ্যাকাউন্ট তৈরি আছে!", true);
             return;
           }
         }
 
-        let targetUserId = editId;
         const isDirect = billingType === 'direct';
+        const nowMs = Date.now();
+        const batch = db.batch();
+        let targetUserId = editId;
 
         if (modalActionContext === 'create') {
-          const userDocRef = await db.collection('users').add({
+          const userRef = db.collection('users').doc();
+          targetUserId = userRef.id;
+          batch.set(userRef, {
             email,
             password,
             assignedModel,
@@ -2609,11 +2735,11 @@
             activeDevices: [],
             createdBy: currentReseller.id,
             createdByEmail: currentReseller.email,
+            createdAtMs: nowMs,
             createdAt: firebase.firestore.FieldValue.serverTimestamp()
           });
-          targetUserId = userDocRef.id;
         } else if (modalActionContext === 'upgrade' && editId) {
-          await db.collection('users').doc(editId).update({
+          batch.update(db.collection('users').doc(editId), {
             password,
             assignedModel,
             expiryDate,
@@ -2632,14 +2758,13 @@
           });
         } else if (modalActionContext === 'renew' && editId) {
           if (isDirect) {
-            // Keep existing active account accessible while renewal TrxID awaits Admin verification
-            await db.collection('users').doc(editId).update({
+            batch.update(db.collection('users').doc(editId), {
               password,
               assignedModel,
               pendingRenewal: true
             });
           } else {
-            await db.collection('users').doc(editId).update({
+            batch.update(db.collection('users').doc(editId), {
               password,
               assignedModel,
               expiryDate,
@@ -2656,22 +2781,26 @@
           }
         }
 
+        let txEntry = null;
         if (billingType === 'due') {
-          const resRef = db.collection('moderators').doc(currentReseller.id);
-          await db.runTransaction(async (tx) => {
-            const snap = await tx.get(resRef);
-            if (!snap.exists) return;
-            const d = snap.data() || {};
-            const curDue = Number(d.dueAmount ?? 0);
-            const deadline = (curDue > 0 && d.dueDeadline) ? Number(d.dueDeadline) : (Date.now() + 24 * 60 * 60 * 1000);
-            tx.update(resRef, {
-              dueAmount: curDue + pkg.priceBdt,
-              dueDeadline: deadline
-            });
+          const curDue = Number(currentReseller.dueAmount ?? 0);
+          const nextDeadline = (curDue > 0 && currentReseller.dueDeadline)
+            ? Number(currentReseller.dueDeadline)
+            : (nowMs + 24 * 60 * 60 * 1000);
+          batch.update(db.collection('moderators').doc(currentReseller.id), {
+            dueAmount: firebase.firestore.FieldValue.increment(pkg.priceBdt),
+            dueDeadline: nextDeadline
           });
-          await logResellerTx('account_due', `On Due (${pkg.credits.toLocaleString()} Cr): ${email} (+৳${pkg.priceBdt})`, pkg.priceBdt);
+          txEntry = {
+            resellerId: currentReseller.id,
+            type: 'account_due',
+            label: `On Due (${pkg.credits.toLocaleString()} Cr): ${email} (+৳${pkg.priceBdt})`,
+            amountBdt: Number(pkg.priceBdt || 0),
+            createdAtMs: nowMs
+          };
+          batch.set(db.collection('reseller_transactions').doc(), txEntry);
         } else {
-          await db.collection('reseller_due_payments').add({
+          batch.set(db.collection('reseller_due_payments').doc(), {
             resellerId: currentReseller.id,
             resellerEmail: currentReseller.email,
             paymentType: 'direct_account',
@@ -2687,10 +2816,25 @@
             trxId,
             note: `Direct Pay for ${email} (${pkg.credits.toLocaleString()} Cr)`,
             status: 'pending',
-            createdAtMs: Date.now(),
+            createdAtMs: nowMs,
             createdAt: firebase.firestore.FieldValue.serverTimestamp()
           });
-          await logResellerTx('account_direct', `Direct Pay Pending (${pkg.credits.toLocaleString()} Cr): ${email} (৳${pkg.priceBdt} · Trx: ${trxId})`, pkg.priceBdt);
+          txEntry = {
+            resellerId: currentReseller.id,
+            type: 'account_direct',
+            label: `Direct Pay Pending (${pkg.credits.toLocaleString()} Cr): ${email} (৳${pkg.priceBdt} · Trx: ${trxId})`,
+            amountBdt: Number(pkg.priceBdt || 0),
+            createdAtMs: nowMs
+          };
+          batch.set(db.collection('reseller_transactions').doc(), txEntry);
+        }
+
+        // Single atomic round-trip — prevents partial or disappearing accounts!
+        await withTimeout(batch.commit(), 14000, 'অ্যাকাউন্ট সেভ');
+
+        if (txEntry) {
+          ledgerLogs.unshift(txEntry);
+          resDirtyTabs.due = true;
         }
 
         closeClientModal();
@@ -2711,7 +2855,7 @@
         });
       } catch (err) {
         console.error('Reseller client-form error:', err);
-        showToast('ত্রুটি হয়েছে: ' + (err.message || err), true);
+        showToast('ত্রুটি হয়েছে: ' + formatFsError(err), true);
       } finally {
         if (submitBtn) {
           submitBtn.disabled = false;
@@ -2722,10 +2866,10 @@
 
     function resetClientDevices(uid) {
       openConf("Reset 2-Device Lock?", "গ্রাহকের পুরনো ডিভাইস লক রিসেট করলে সে নতুন ডিভাইস থেকে লগইন করতে পারবে।", async () => {
-        await db.collection('users').doc(uid).update({
+        await withTimeout(db.collection('users').doc(uid).update({
           activeDevices: [],
           assignedProjectUrl: ""
-        });
+        }), 10000, 'ডিভাইস রিসেট');
         showToast("ডিভাইস সেশন সফলভাবে রিসেট হয়েছে!");
       });
     }
@@ -2762,11 +2906,11 @@
               blockedByAdmin: false,
               blockedReason: 'RESELLER_BLOCKED'
             };
-        await db.collection('users').doc(uid).update(payload);
+        await withTimeout(db.collection('users').doc(uid).update(payload), 10000, 'স্ট্যাটাস আপডেট');
         showToast(nextActive ? "কাস্টমার আনব্লক হয়েছে!" : "কাস্টমার ব্লক করা হয়েছে!");
       } catch (err) {
         console.error('toggleClientStatus error:', err);
-        showToast('ব্লক/আনব্লক ব্যর্থ হয়েছে: ' + (err.message || err), true);
+        showToast('ব্লক/আনব্লক ব্যর্থ: ' + formatFsError(err), true);
       }
     }
 
@@ -2884,17 +3028,17 @@
         const baseMs = Math.max(Date.now(), new Date(c.expiryDate || Date.now()).getTime());
         const nextIso = new Date(baseMs + 60 * 60 * 1000).toISOString();
         const nextHours = Number(c.trialDurationHours || 1) + 1;
-        await db.collection('users').doc(uid).update({
+        await withTimeout(db.collection('users').doc(uid).update({
           expiryDate: nextIso,
           trialDurationHours: nextHours,
           active: true,
           blockedByAdmin: false,
           blockedReason: ''
-        });
+        }), 10000, 'ট্রায়াল বৃদ্ধি');
         showToast(`${c.email}-এর ট্রায়াল +১ ঘণ্টা বাড়ানো হয়েছে (৳0)!`);
       } catch (err) {
         console.error('extendTrialOneHour error:', err);
-        showToast('ট্রায়াল বাড়ানো যায়নি: ' + (err.message || err), true);
+        showToast('ট্রায়াল বাড়ানো যায়নি: ' + formatFsError(err), true);
       }
     }
 
@@ -2909,8 +3053,8 @@
         `মেয়াদ শেষ হয়ে যাওয়া ${expiredTrials.length}টি ট্রায়াল অ্যাকাউন্ট তালিকা থেকে মুছে ফেলতে চান?`,
         async () => {
           const batch = db.batch();
-          expiredTrials.forEach(t => batch.delete(db.collection('users').doc(t.id)));
-          await batch.commit();
+          expiredTrials.slice(0, 450).forEach(t => batch.delete(db.collection('users').doc(t.id)));
+          await withTimeout(batch.commit(), 12000, 'এক্সপায়ার্ড ট্রায়াল ডিলিট');
           showToast(`${expiredTrials.length}টি এক্সপায়ার্ড ট্রায়াল ডিলিট হয়েছে!`);
         }
       );
