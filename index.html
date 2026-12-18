@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Reseller Control Portal - Flow Studio Ultra</title>
+  <link rel="icon" type="image/png" id="siteFavicon" href="https://i.ibb.co.com/NnssXTJY/Photoshop-Extension-Image.png" />
   
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/lucide@latest"></script>
@@ -28,6 +29,10 @@
     }
     .receipt-card-bg {
       background: linear-gradient(145deg, rgba(17, 24, 39, 0.95) 0%, rgba(15, 15, 22, 0.98) 100%);
+    }
+    input, textarea, select {
+      -webkit-user-select: text;
+      user-select: text;
     }
   </style>
 </head>
@@ -291,10 +296,17 @@
           <!-- Filter Pills + Search + Action Buttons -->
           <div class="bg-[#151519] p-3.5 sm:p-4 rounded-2xl border border-[#27272f] space-y-3">
             <div class="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
-              <div class="relative w-full md:w-72">
-                <i data-lucide="search" class="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500"></i>
-                <input type="text" id="search-my-users" placeholder="Search customer email..." 
-                  class="w-full bg-[#0a0a0c] border border-zinc-800 rounded-xl pl-9 pr-3 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-zinc-500">
+              <div class="flex items-center gap-2 w-full md:w-auto">
+                <div class="relative flex-1 md:w-72">
+                  <i data-lucide="search" class="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500"></i>
+                  <input type="text" id="search-my-users" placeholder="Search customer email..." 
+                    class="w-full bg-[#0a0a0c] border border-zinc-800 rounded-xl pl-9 pr-3 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-zinc-500">
+                </div>
+                <button type="button" onclick="forceReloadResellerClients()" id="btn-res-reload-users" title="Reload Customer List"
+                  class="px-2.5 py-2 bg-[#0a0a0c] hover:bg-zinc-800 border border-zinc-800 rounded-xl text-zinc-300 hover:text-white transition shrink-0 flex items-center gap-1.5 text-xs">
+                  <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                  <span class="hidden sm:inline">Refresh</span>
+                </button>
               </div>
 
               <div class="flex flex-wrap items-center gap-2">
@@ -321,11 +333,14 @@
                 <button type="button" onclick="setClientFilter('pending')" id="flt-pending" class="px-3 py-1 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-900 transition">⏳ Pending Verify</button>
                 <button type="button" onclick="setClientFilter('expired')" id="flt-expired" class="px-3 py-1 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-900 transition">🚫 Expired / Blocked</button>
               </div>
-              <button type="button" onclick="cleanExpiredTrials()"
-                class="px-3 py-1 rounded-lg bg-red-950/40 hover:bg-red-900/50 border border-red-900/60 text-red-300 font-semibold transition flex items-center space-x-1">
-                <i data-lucide="trash-2" class="w-3 h-3"></i>
-                <span>Clean Expired Trials</span>
-              </button>
+              <div class="flex items-center gap-2">
+                <span id="res-sync-status" class="px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/35 text-[10px] font-mono text-amber-300">Syncing...</span>
+                <button type="button" onclick="cleanExpiredTrials()"
+                  class="px-3 py-1 rounded-lg bg-red-950/40 hover:bg-red-900/50 border border-red-900/60 text-red-300 font-semibold transition flex items-center space-x-1">
+                  <i data-lucide="trash-2" class="w-3 h-3"></i>
+                  <span>Clean Expired Trials</span>
+                </button>
+              </div>
             </div>
           </div>
 
@@ -342,7 +357,7 @@
                   <th class="py-3 px-4 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody id="my-users-tbody" class="divide-y divide-[#27272f] text-zinc-300"></tbody>
+              <tbody id="my-users-tbody" class="divide-y divide-[#27272f] text-zinc-300"><tr><td colspan="6" class="py-8 text-center text-zinc-400 text-xs">কাস্টমার ডেটা লোড হচ্ছে...</td></tr></tbody>
             </table>
           </div>
         </div>
@@ -646,7 +661,7 @@
   </div>
 
   <!-- MODAL: CREATE / EDIT CUSTOMER (2 FIXED PACKAGES + DIRECT PAYMENT OR DUE + TRIAL 1H/2H/3H) -->
-  <div id="client-modal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm hidden items-center justify-center p-4">
+  <div id="client-modal" class="fixed inset-0 z-[55] bg-black/80 backdrop-blur-sm hidden items-center justify-center p-4">
     <div class="w-full max-w-md sm:max-w-lg bg-[#151519] border border-[#27272f] p-5 sm:p-6 rounded-3xl shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto">
       <div class="flex items-center justify-between pb-2 border-b border-zinc-800">
         <h3 id="client-modal-title" class="text-sm font-bold text-white">Create Paid Customer Account</h3>
@@ -665,21 +680,41 @@
         </button>
       </div>
 
-      <form id="client-form" class="space-y-3.5">
+      <form id="client-form" novalidate class="space-y-3.5">
         <input type="hidden" id="edit-client-id">
         <input type="hidden" id="client-account-mode" value="paid">
         <input type="hidden" id="selected-package-num" value="1">
         <input type="hidden" id="paid-billing-type" value="direct">
         <input type="hidden" id="trial-hours-input" value="1">
+        <input type="hidden" id="res-editing-is-trial" value="false">
+        <input type="hidden" id="res-editing-orig-expiry" value="">
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div class="space-y-3">
           <div>
-            <label class="block text-xs text-zinc-400 mb-1">Customer Email</label>
-            <input type="email" id="client-email" required placeholder="customer@gmail.com" class="w-full bg-[#0a0a0c] border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none">
+            <div class="flex items-center justify-between mb-1">
+              <label class="block text-xs text-zinc-400">Customer Email</label>
+              <span id="res-email-gen-hint" class="hidden text-[10px] font-mono text-cyan-300">@flowultra.site</span>
+            </div>
+            <div class="relative">
+              <input type="email" id="client-email" required placeholder="customer@gmail.com" class="w-full bg-[#0a0a0c] border border-zinc-800 rounded-xl px-3 pr-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-zinc-500">
+              <button type="button" id="btn-res-gen-email" onclick="generateResellerTrialEmail(false)" title="Generate Random Trial Email"
+                class="hidden absolute right-1.5 top-1/2 -translate-y-1/2 w-6 h-6 bg-cyan-500/15 hover:bg-cyan-500/30 border border-cyan-500/35 rounded-lg text-cyan-300 transition items-center justify-center">
+                <i data-lucide="rotate-cw" class="w-3 h-3"></i>
+              </button>
+            </div>
           </div>
           <div>
-            <label class="block text-xs text-zinc-400 mb-1">Password</label>
-            <input type="text" id="client-password" required placeholder="123456" class="w-full bg-[#0a0a0c] border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none">
+            <div class="flex items-center justify-between mb-1">
+              <label class="block text-xs text-zinc-400">Password</label>
+              <span id="res-pass-gen-hint" class="text-[10px] font-mono text-purple-300">Auto: FlowUltra + #</span>
+            </div>
+            <div class="relative">
+              <input type="text" id="client-password" required placeholder="FlowUltra482" class="w-full bg-[#0a0a0c] border border-zinc-800 rounded-xl px-3 pr-9 py-2 text-xs text-white font-mono focus:outline-none focus:border-zinc-500">
+              <button type="button" id="btn-res-gen-pass" onclick="generateResellerPassword()" title="Generate Random Password"
+                class="absolute right-1.5 top-1/2 -translate-y-1/2 w-6 h-6 bg-purple-500/15 hover:bg-purple-500/30 border border-purple-500/35 rounded-lg text-purple-300 transition flex items-center justify-center">
+                <i data-lucide="rotate-cw" class="w-3 h-3"></i>
+              </button>
+            </div>
           </div>
         </div>
 
@@ -834,7 +869,7 @@
   </div>
 
   <!-- MODAL: MODERN SHAREABLE CUSTOMER CREDENTIALS & INSTRUCTIONS CARD -->
-  <div id="share-creds-modal" class="fixed inset-0 z-50 bg-black/85 backdrop-blur-md hidden items-center justify-center p-4">
+  <div id="share-creds-modal" class="fixed inset-0 z-[60] bg-black/85 backdrop-blur-md hidden items-center justify-center p-4">
     <div class="w-full max-w-lg receipt-card-bg border border-cyan-500/35 p-5 sm:p-6 rounded-3xl shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto">
       <div class="flex items-center justify-between pb-3 border-b border-white/10">
         <div class="flex items-center space-x-2.5">
@@ -892,7 +927,7 @@
   </div>
 
   <!-- CONFIRM MODAL -->
-  <div id="confirm-modal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm hidden items-center justify-center p-4">
+  <div id="confirm-modal" class="fixed inset-0 z-[70] bg-black/80 backdrop-blur-sm hidden items-center justify-center p-4">
     <div class="w-full max-w-sm bg-[#151519] border border-[#27272f] p-6 rounded-3xl shadow-2xl space-y-4">
       <h3 id="conf-title" class="text-sm font-bold text-white">Confirm</h3>
       <p id="conf-desc" class="text-xs text-zinc-400 leading-relaxed"></p>
@@ -903,7 +938,7 @@
     </div>
   </div>
 
-  <div id="toast" class="fixed bottom-5 right-5 z-50 bg-emerald-500 text-black font-semibold text-xs px-4 py-2.5 rounded-xl shadow-2xl transform translate-y-12 opacity-0 transition-all duration-300">
+  <div id="toast" class="fixed bottom-5 right-5 z-[90] bg-emerald-500 text-black font-semibold text-xs px-4 py-2.5 rounded-xl shadow-2xl transform translate-y-12 opacity-0 transition-all duration-300">
     <span id="toast-msg">Success!</span>
   </div>
 
@@ -920,17 +955,48 @@
 
     if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
     const db = firebase.firestore();
+    try {
+      db.enablePersistence({ synchronizeTabs: true }).catch(() => {});
+    } catch (e) {}
 
-    function renderIcons() { try { if (window.lucide) lucide.createIcons(); } catch(e){} }
+    function escHtml(s) {
+      return String(s ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[m]));
+    }
 
+    function renderIcons(rootEl) {
+      try {
+        if (!window.lucide) return;
+        if (rootEl && typeof lucide.createIcons === 'function') {
+          try { lucide.createIcons({ root: rootEl }); return; } catch(e) {}
+        }
+        lucide.createIcons();
+      } catch(e) {}
+    }
+
+    function showModalById(id) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.classList.remove('hidden');
+      el.classList.add('flex');
+    }
+    function hideModalById(id) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.classList.add('hidden');
+      el.classList.remove('flex');
+    }
+
+    let resToastTimer = null;
     function showToast(msg, isError = false) {
       const t = document.getElementById('toast');
+      if (!t) return;
       document.getElementById('toast-msg').textContent = msg;
-      t.className = `fixed bottom-5 right-5 z-50 ${isError ? 'bg-red-500 text-white' : 'bg-emerald-500 text-black'} font-semibold text-xs px-4 py-2.5 rounded-xl shadow-2xl transform translate-y-0 opacity-100 transition-all duration-300`;
-      setTimeout(() => {
-        t.classList.replace('translate-y-0', 'translate-y-12');
-        t.classList.replace('opacity-100', 'opacity-0');
-      }, 3400);
+      t.className = `fixed bottom-5 right-5 z-[90] ${isError ? 'bg-red-500 text-white' : 'bg-emerald-500 text-black'} font-semibold text-xs px-4 py-2.5 rounded-xl shadow-2xl transform translate-y-0 opacity-100 transition-all duration-300 max-w-sm`;
+      if (resToastTimer) clearTimeout(resToastTimer);
+      resToastTimer = setTimeout(() => {
+        t.classList.remove('translate-y-0', 'opacity-100');
+        t.classList.add('translate-y-12', 'opacity-0');
+      }, 3600);
     }
 
     function openConf(title, desc, onYes) {
@@ -941,12 +1007,17 @@
       btn.parentNode.replaceChild(next, btn);
       next.addEventListener('click', async () => {
         closeConf();
-        await onYes();
+        try {
+          await onYes();
+        } catch (err) {
+          console.error('Confirm action error:', err);
+          showToast('ত্রুটি হয়েছে: ' + (err.message || err), true);
+        }
       });
-      document.getElementById('confirm-modal').classList.replace('hidden', 'flex');
+      showModalById('confirm-modal');
     }
     function closeConf() {
-      document.getElementById('confirm-modal').classList.replace('flex', 'hidden');
+      hideModalById('confirm-modal');
     }
 
     function toggleResellerPass() {
@@ -1016,7 +1087,9 @@
       const inlNoMsg = document.getElementById('inline-no-gw-msg');
       const inlDetails = document.getElementById('inline-gw-details');
       if (inlGrid) {
-        inlGrid.className = `grid grid-cols-${Math.max(1, activeList.length)} gap-1.5 text-[11px]`;
+        const colMap = { 1: 'grid-cols-1', 2: 'grid-cols-2', 3: 'grid-cols-3', 4: 'grid-cols-4' };
+        const colCls = colMap[Math.max(1, Math.min(4, activeList.length))] || 'grid-cols-4';
+        inlGrid.className = `grid ${colCls} gap-1.5 text-[11px]`;
       }
       if (activeList.length === 0) {
         if (inlNoMsg) inlNoMsg.classList.remove('hidden');
@@ -1044,7 +1117,7 @@
         paymentAccounts.binance.active = cfg.binanceActive !== false;
       }
       syncPaymentGatewaysVisibility();
-    });
+    }, err => console.warn('payment_config error:', err));
 
     /* Official 2 Credit Packages Sync (Admin Configurable) */
     const packageRates = {
@@ -1089,8 +1162,148 @@
 
     let studioPublicSiteName = 'Google Flow Ultra';
     let mainCustomerWebsiteUrl = 'https://flow-studio-a283b.web.app';
+    let configuredTrialDomain = 'flowultra.site';
+    let configuredPassPrefix = 'FlowUltra';
+    let clientsSnapshotArrived = false;
+    let clientsFallbackTimer = null;
 
-    /* Dynamic Branding & Main Website Link Sync */
+    const RES_CACHE_KEYS = {
+      clientsPrefix: 'flow_res_cache_clients_v1_',
+      models: 'flow_res_cache_models_v1',
+      site: 'flow_res_cache_site_v2'
+    };
+
+    function sanitizeDomain(raw) {
+      let d = String(raw || '').trim().toLowerCase();
+      d = d.replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/^@+/, '').split('/')[0].split('?')[0].split(':')[0].trim();
+      return d || 'flowultra.site';
+    }
+
+    function getEffectiveTrialDomain() {
+      if (configuredTrialDomain && configuredTrialDomain.trim()) {
+        return sanitizeDomain(configuredTrialDomain);
+      }
+      const host = sanitizeDomain(mainCustomerWebsiteUrl);
+      if (host && !host.includes('web.app') && !host.includes('firebaseapp.com') && !host.includes('localhost')) {
+        return host;
+      }
+      return 'flowultra.site';
+    }
+
+    function getEffectivePassPrefix() {
+      const p = String(configuredPassPrefix || '').replace(/[^a-zA-Z0-9]/g, '').trim();
+      return p || 'FlowUltra';
+    }
+
+    function rand2to3Digits() {
+      const isThree = Math.random() < 0.5;
+      const min = isThree ? 100 : 10;
+      const max = isThree ? 999 : 99;
+      return String(Math.floor(min + Math.random() * (max - min + 1)));
+    }
+
+    function updateResGeneratorHintsUI() {
+      const dom = getEffectiveTrialDomain();
+      const pref = getEffectivePassPrefix();
+      const eh = document.getElementById('res-email-gen-hint');
+      const ph = document.getElementById('res-pass-gen-hint');
+      if (eh) eh.textContent = `@${dom}`;
+      if (ph) ph.textContent = `Auto: ${pref} + #`;
+    }
+
+    function generateResellerTrialEmail(forceTrailPrefix = false) {
+      const inp = document.getElementById('client-email');
+      if (!inp || inp.disabled) return;
+      const dom = getEffectiveTrialDomain();
+      let basePrefix = 'trail';
+      if (!forceTrailPrefix) {
+        const curVal = (inp.value || '').trim().toLowerCase();
+        if (curVal.endsWith('@' + dom)) {
+          const localPart = curVal.split('@')[0].replace(/\d+$/, '').replace(/[^a-z0-9._-]/g, '');
+          if (localPart.length >= 2) basePrefix = localPart;
+        } else if (curVal && !curVal.includes('@')) {
+          const cleanLocal = curVal.replace(/\d+$/, '').replace(/[^a-z0-9._-]/g, '');
+          if (cleanLocal.length >= 2) basePrefix = cleanLocal;
+        }
+      }
+      const existingSet = new Set(myClients.map(u => String(u.email || '').trim().toLowerCase()));
+      let candidate = `${basePrefix}${rand2to3Digits()}@${dom}`;
+      for (let i = 0; i < 40 && existingSet.has(candidate); i++) {
+        const num = i < 30 ? rand2to3Digits() : String(Math.floor(1000 + Math.random() * 9000));
+        candidate = `${basePrefix}${num}@${dom}`;
+      }
+      inp.value = candidate;
+      updateResGeneratorHintsUI();
+    }
+
+    function generateResellerPassword() {
+      const inp = document.getElementById('client-password');
+      if (!inp) return;
+      const pref = getEffectivePassPrefix();
+      inp.value = `${pref}${rand2to3Digits()}`;
+      updateResGeneratorHintsUI();
+    }
+
+    function updateResSyncBadge(text, stateType = 'syncing') {
+      const el = document.getElementById('res-sync-status');
+      if (!el) return;
+      el.textContent = text;
+      if (stateType === 'live') {
+        el.className = 'px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-[10px] font-mono text-emerald-300';
+      } else if (stateType === 'error') {
+        el.className = 'px-2.5 py-0.5 rounded-full bg-red-500/15 border border-red-500/35 text-[10px] font-mono text-red-300';
+      } else {
+        el.className = 'px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/35 text-[10px] font-mono text-amber-300';
+      }
+    }
+
+    function hydrateResellerCache() {
+      if (!currentReseller) return;
+      try {
+        const cs = JSON.parse(localStorage.getItem(RES_CACHE_KEYS.site) || 'null');
+        if (cs) {
+          if (cs.siteName) studioPublicSiteName = cs.siteName;
+          if (cs.mainWebsiteUrl) mainCustomerWebsiteUrl = cs.mainWebsiteUrl;
+          if (cs.trialDomain) configuredTrialDomain = cs.trialDomain;
+          if (cs.passPrefix) configuredPassPrefix = cs.passPrefix;
+          updateResGeneratorHintsUI();
+        }
+        const cm = JSON.parse(localStorage.getItem(RES_CACHE_KEYS.models) || 'null');
+        if (Array.isArray(cm) && cm.length > 0 && availableModels.length === 0) {
+          availableModels = cm;
+          populateModelSelect();
+        }
+        const cu = JSON.parse(localStorage.getItem(RES_CACHE_KEYS.clientsPrefix + currentReseller.id) || 'null');
+        if (Array.isArray(cu) && cu.length > 0 && myClients.length === 0) {
+          myClients = cu;
+          renderMyClients(document.getElementById('search-my-users').value);
+        }
+      } catch(e) {}
+    }
+
+    async function forceReloadResellerClients() {
+      if (!currentReseller) return;
+      const btn = document.getElementById('btn-res-reload-users');
+      if (btn) btn.disabled = true;
+      updateResSyncBadge('Refreshing...', 'syncing');
+      try {
+        const snap = await db.collection('users').where('createdBy', '==', currentReseller.id).get({ source: 'server' });
+        myClients = [];
+        snap.forEach(d => myClients.push({ id: d.id, ...d.data() }));
+        clientsSnapshotArrived = true;
+        try { localStorage.setItem(RES_CACHE_KEYS.clientsPrefix + currentReseller.id, JSON.stringify(myClients.slice(0, 500))); } catch(e) {}
+        renderMyClients(document.getElementById('search-my-users').value);
+        updateResSyncBadge(`Live • ${myClients.length} Users`, 'live');
+        showToast('কাস্টমার লিস্ট রিফ্রেশ হয়েছে!');
+      } catch(err) {
+        updateResSyncBadge('Sync Error', 'error');
+        showToast('লোড ত্রুটি: ' + (err.message || err), true);
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    /* Dynamic Branding, Website Link & Random Generator Config Sync */
     db.collection('settings').doc('site_config').onSnapshot(doc => {
       if (!doc.exists) return;
       const cfg = doc.data() || {};
@@ -1102,10 +1315,18 @@
       if (cfg.mainWebsiteUrl) {
         mainCustomerWebsiteUrl = cfg.mainWebsiteUrl;
       }
-      if (cfg.dockLogoUrl) {
-        document.getElementById('res-brand-logo').innerHTML = `<img src="${cfg.dockLogoUrl}" class="w-full h-full object-cover" alt="Logo">`;
+      if (cfg.trialDomain) {
+        configuredTrialDomain = cfg.trialDomain;
       }
-    });
+      if (cfg.passPrefix) {
+        configuredPassPrefix = cfg.passPrefix;
+      }
+      if (cfg.dockLogoUrl) {
+        document.getElementById('res-brand-logo').innerHTML = `<img src="${escHtml(cfg.dockLogoUrl)}" class="w-full h-full object-cover" alt="Logo">`;
+      }
+      updateResGeneratorHintsUI();
+      try { localStorage.setItem(RES_CACHE_KEYS.site, JSON.stringify({ siteName: studioPublicSiteName, mainWebsiteUrl: mainCustomerWebsiteUrl, trialDomain: configuredTrialDomain, passPrefix: configuredPassPrefix })); } catch(e) {}
+    }, err => console.warn('site_config error:', err));
 
     let currentReseller = null;
     let myClients = [];
@@ -1139,6 +1360,10 @@
         clearInterval(dueCountdownInterval);
         dueCountdownInterval = null;
       }
+      if (clientsFallbackTimer) {
+        clearTimeout(clientsFallbackTimer);
+        clientsFallbackTimer = null;
+      }
     }
 
     function handleResellerLogout(reason) {
@@ -1146,6 +1371,9 @@
       sessionStorage.removeItem('flow_reseller_id');
       sessionStorage.removeItem('flow_reseller_email');
       currentReseller = null;
+      myClients = [];
+      duePayments = [];
+      ledgerLogs = [];
 
       document.getElementById('reseller-main-app').classList.add('hidden');
       document.getElementById('reseller-auth-screen').classList.remove('hidden');
@@ -1252,13 +1480,63 @@
 
     function startResellerDashboard() {
       stopListeners();
+      clientsSnapshotArrived = false;
+      myClients = [];
       document.getElementById('reseller-auth-screen').classList.add('hidden');
       document.getElementById('reseller-main-app').classList.remove('hidden');
       document.getElementById('side-reseller-email').textContent = currentReseller.email;
       document.getElementById('inv-reseller-email').textContent = currentReseller.email;
 
-      // 1. Live Tier, Due & Status Watchdog
-      unsubs.push(db.collection('moderators').doc(currentReseller.id).onSnapshot(async snap => {
+      // Instant local cache hydration while live Firestore connects
+      hydrateResellerCache();
+      updateResSyncBadge(myClients.length ? `Syncing • ${myClients.length} Cached` : 'Syncing...', 'syncing');
+
+      // 1. PRIORITY: Strict Data Isolation — only customers created by THIS reseller
+      const activeResellerId = currentReseller.id;
+      unsubs.push(db.collection('users').where('createdBy', '==', activeResellerId).onSnapshot(snap => {
+        clientsSnapshotArrived = true;
+        if (clientsFallbackTimer) { clearTimeout(clientsFallbackTimer); clientsFallbackTimer = null; }
+        myClients = [];
+        snap.forEach(d => myClients.push({ id: d.id, ...d.data() }));
+        try { localStorage.setItem(RES_CACHE_KEYS.clientsPrefix + activeResellerId, JSON.stringify(myClients.slice(0, 500))); } catch(e) {}
+        renderMyClients(document.getElementById('search-my-users').value);
+        updateResSyncBadge(`Live • ${myClients.length} Users`, 'live');
+      }, err => {
+        console.warn('reseller users onSnapshot error:', err);
+        updateResSyncBadge('Read Error', 'error');
+        showToast('কাস্টমার লিস্ট লোড হয়নি: ' + (err.message || err), true);
+      }));
+
+      // Fallback direct server fetch if initial snapshot stalls >2.2s
+      clientsFallbackTimer = setTimeout(async () => {
+        if (clientsSnapshotArrived || !currentReseller) return;
+        try {
+          const snap = await db.collection('users').where('createdBy', '==', activeResellerId).get({ source: 'server' });
+          if (clientsSnapshotArrived) return;
+          clientsSnapshotArrived = true;
+          myClients = [];
+          snap.forEach(d => myClients.push({ id: d.id, ...d.data() }));
+          try { localStorage.setItem(RES_CACHE_KEYS.clientsPrefix + activeResellerId, JSON.stringify(myClients.slice(0, 500))); } catch(e) {}
+          renderMyClients(document.getElementById('search-my-users').value);
+          updateResSyncBadge(`Live • ${myClients.length} Users`, 'live');
+        } catch(e) {
+          console.warn('reseller server fallback error:', e);
+        }
+      }, 2200);
+
+      // 2. Active Models List
+      unsubs.push(db.collection('models').onSnapshot(snap => {
+        availableModels = [];
+        snap.forEach(d => {
+          const m = d.data();
+          if (m.active !== false && m.name) availableModels.push({ docId: d.id, ...m });
+        });
+        try { localStorage.setItem(RES_CACHE_KEYS.models, JSON.stringify(availableModels)); } catch(e) {}
+        populateModelSelect();
+      }, err => console.warn('models listener error:', err)));
+
+      // 3. Live Tier, Due & Status Watchdog
+      unsubs.push(db.collection('moderators').doc(activeResellerId).onSnapshot(async snap => {
         if (!snap.exists) {
           handleResellerLogout("সুপার অ্যাডমিন আপনার রিসেলার অ্যাক্সেস বন্ধ করেছেন।");
           return;
@@ -1271,54 +1549,40 @@
         currentReseller = data;
         updateTierAndDueUI();
         await checkAndEnforce24HourDueRule();
-      }));
+      }, err => console.warn('moderator watchdog error:', err)));
 
-      // 2. Strict Data Isolation: Only load customers created by THIS reseller
-      unsubs.push(db.collection('users').where('createdBy', '==', currentReseller.id).onSnapshot(snap => {
-        myClients = [];
-        snap.forEach(d => myClients.push({ id: d.id, ...d.data() }));
-        renderMyClients(document.getElementById('search-my-users').value);
-      }));
+      // 4. Secondary streams staggered slightly so customer table draws instantly
+      const secTimer = setTimeout(() => {
+        if (!currentReseller || currentReseller.id !== activeResellerId) return;
 
-      // 3. Active Models List
-      unsubs.push(db.collection('models').onSnapshot(snap => {
-        availableModels = [];
-        snap.forEach(d => {
-          const m = d.data();
-          if (m.active !== false) availableModels.push({ docId: d.id, ...m });
-        });
-        populateModelSelect();
-      }));
+        unsubs.push(db.collection('reseller_due_payments').where('resellerId', '==', activeResellerId).onSnapshot(snap => {
+          duePayments = [];
+          snap.forEach(d => duePayments.push({ id: d.id, ...d.data() }));
+          duePayments.sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+          renderDuePaymentHistory();
+        }, err => console.warn('due payments listener error:', err)));
 
-      // 4. Payment Submissions History
-      unsubs.push(db.collection('reseller_due_payments').where('resellerId', '==', currentReseller.id).onSnapshot(snap => {
-        duePayments = [];
-        snap.forEach(d => duePayments.push({ id: d.id, ...d.data() }));
-        duePayments.sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
-        renderDuePaymentHistory();
-      }));
+        unsubs.push(db.collection('settings').doc('reseller_notice').onSnapshot(doc => {
+          const banner = document.getElementById('admin-broadcast-banner');
+          if (!banner) return;
+          if (doc.exists && doc.data().active === true) {
+            const n = doc.data();
+            document.getElementById('admin-broadcast-title').textContent = n.title || 'জরুরি নোটিশ';
+            document.getElementById('admin-broadcast-msg').textContent = n.message || '';
+            banner.classList.remove('hidden');
+          } else {
+            banner.classList.add('hidden');
+          }
+        }, err => console.warn('notice listener error:', err)));
 
-      // 5. Live Superadmin Notice Banner
-      unsubs.push(db.collection('settings').doc('reseller_notice').onSnapshot(doc => {
-        const banner = document.getElementById('admin-broadcast-banner');
-        if (!banner) return;
-        if (doc.exists && doc.data().active === true) {
-          const n = doc.data();
-          document.getElementById('admin-broadcast-title').textContent = n.title || 'জরুরি নোটিশ';
-          document.getElementById('admin-broadcast-msg').textContent = n.message || '';
-          banner.classList.remove('hidden');
-        } else {
-          banner.classList.add('hidden');
-        }
-      }));
-
-      // 6. Account & Due Activity Ledger
-      unsubs.push(db.collection('reseller_transactions').where('resellerId', '==', currentReseller.id).onSnapshot(snap => {
-        ledgerLogs = [];
-        snap.forEach(d => ledgerLogs.push({ id: d.id, ...d.data() }));
-        ledgerLogs.sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
-        renderResellerLedger();
-      }));
+        unsubs.push(db.collection('reseller_transactions').where('resellerId', '==', activeResellerId).onSnapshot(snap => {
+          ledgerLogs = [];
+          snap.forEach(d => ledgerLogs.push({ id: d.id, ...d.data() }));
+          ledgerLogs.sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+          renderResellerLedger();
+        }, err => console.warn('ledger listener error:', err)));
+      }, 100);
+      unsubs.push(() => clearTimeout(secTimer));
 
       dueCountdownInterval = setInterval(() => {
         updateLiveCountdownTick();
@@ -1327,6 +1591,7 @@
       updateTierAndDueUI();
       updatePackageLabelsEverywhere();
       syncPaymentGatewaysVisibility();
+      updateResGeneratorHintsUI();
       if (currentReseller.blockedReason === 'DUE_OVERDUE_24H') {
         switchResellerTab('checkout');
       }
@@ -1638,10 +1903,10 @@
             <div class="min-w-0 pr-2">
               <div class="font-bold text-white flex items-center flex-wrap gap-1.5">
                 <span>৳${Number(p.amountBdt || 0).toLocaleString()}</span>
-                <span class="uppercase text-[10px] px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-300">${p.gateway || 'bKash'}</span>
-                <span class="text-[10px] text-zinc-400">• ${typeTag}</span>
+                <span class="uppercase text-[10px] px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-300">${escHtml(p.gateway || 'bKash')}</span>
+                <span class="text-[10px] text-zinc-400">• ${escHtml(typeTag)}</span>
               </div>
-              <div class="text-[10px] font-mono text-zinc-400 mt-0.5 truncate">TrxID: ${p.trxId} • ${dateStr}</div>
+              <div class="text-[10px] font-mono text-zinc-400 mt-0.5 truncate">TrxID: ${escHtml(p.trxId || '-')} • ${escHtml(dateStr)}</div>
             </div>
             <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold border ${stColor} capitalize shrink-0">${p.status || 'pending'}</span>
           </div>
@@ -1650,11 +1915,21 @@
     }
 
     /* ==================== MODELS & CUSTOMERS / TRIALS ==================== */
-    function populateModelSelect() {
+    function populateModelSelect(ensureModelName = '') {
       const sel = document.getElementById('client-model');
       if (!sel) return;
-      sel.innerHTML = availableModels.map(m => `<option value="${m.name}">${m.name}</option>`).join('') ||
-        `<option value="Veo 3.1 Fast">Veo 3.1 Fast</option>`;
+      const prev = ensureModelName || sel.value || '';
+      const active = availableModels.filter(m => m && m.name);
+      sel.innerHTML = active.length > 0
+        ? active.map(m => `<option value="${escHtml(m.name)}">${escHtml(m.name)}</option>`).join('')
+        : `<option value="Veo 3.1 Fast">Veo 3.1 Fast</option>`;
+      if (prev && !Array.from(sel.options).some(o => o.value === prev)) {
+        const opt = document.createElement('option');
+        opt.value = prev;
+        opt.textContent = prev;
+        sel.appendChild(opt);
+      }
+      if (prev) sel.value = prev;
     }
 
     function calcValidity(expStr, isTrial = false) {
@@ -1686,6 +1961,7 @@
 
     function renderMyClients(filter = '') {
       const tbody = document.getElementById('my-users-tbody');
+      if (!tbody) return;
       tbody.innerHTML = '';
 
       let activeCount = 0;
@@ -1693,11 +1969,14 @@
       let trialCount = 0;
       let pendingCount = 0;
 
+      const isNewPendingPay = (c) => c.blockedReason === 'PENDING_PAYMENT_VERIFY' && c.paymentVerified !== true;
+
       myClients.forEach(c => {
         const v = calcValidity(c.expiryDate, c.isTrial);
-        const isPendingPay = c.pendingVerification === true || c.blockedReason === 'PENDING_PAYMENT_VERIFY';
+        const pendingPay = isNewPendingPay(c);
         if (c.isTrial) trialCount++;
-        if (isPendingPay) pendingCount++;
+        if (pendingPay || c.pendingRenewal === true) pendingCount++;
+        if (pendingPay) return;
         else if (c.active === false || v.expired) expiredCount++;
         else activeCount++;
       });
@@ -1709,33 +1988,43 @@
       document.getElementById('kpi-expired').textContent = expiredCount;
       document.getElementById('nav-badge-trials').textContent = myClients.length;
 
-      let filtered = myClients.filter(c => (c.email || '').toLowerCase().includes((filter || '').toLowerCase()));
+      const q = (filter || '').toLowerCase();
+      let filtered = myClients.filter(c => (c.email || '').toLowerCase().includes(q));
       if (currentClientFilter === 'trial') {
         filtered = filtered.filter(c => c.isTrial === true);
       } else if (currentClientFilter === 'paid') {
         filtered = filtered.filter(c => !c.isTrial);
       } else if (currentClientFilter === 'pending') {
-        filtered = filtered.filter(c => c.pendingVerification === true || c.blockedReason === 'PENDING_PAYMENT_VERIFY');
+        filtered = filtered.filter(c => isNewPendingPay(c) || c.pendingRenewal === true);
       } else if (currentClientFilter === 'expired') {
-        filtered = filtered.filter(c => (c.active === false && !c.pendingVerification) || calcValidity(c.expiryDate, c.isTrial).expired);
+        filtered = filtered.filter(c => (c.active === false && !isNewPendingPay(c)) || calcValidity(c.expiryDate, c.isTrial).expired);
       }
 
       if (filtered.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="6" class="p-6 text-center text-zinc-500">কোনো অ্যাকাউন্ট পাওয়া যায়নি। নতুন কাস্টমার তৈরি করতে উপরের বাটনে ক্লিক করুন।</td></tr>`;
+        const emptyMsg = !clientsSnapshotArrived && myClients.length === 0
+          ? 'কাস্টমার ডেটা লোড হচ্ছে...'
+          : 'কোনো অ্যাকাউন্ট পাওয়া যায়নি। নতুন কাস্টমার তৈরি করতে উপরের বাটনে ক্লিক করুন।';
+        tbody.innerHTML = `<tr><td colspan="6" class="p-6 text-center text-zinc-500">${emptyMsg}</td></tr>`;
         return;
       }
 
+      const frag = document.createDocumentFragment();
       filtered.forEach(c => {
         const v = calcValidity(c.expiryDate, c.isTrial);
-        const isPendingPay = c.pendingVerification === true || c.blockedReason === 'PENDING_PAYMENT_VERIFY';
+        const isPendingPay = isNewPendingPay(c);
+        const isPendingRenew = c.pendingRenewal === true && !isPendingPay;
         const isBlocked = c.active === false && !isPendingPay;
         const expDisplay = c.isTrial && c.expiryDate
-          ? new Date(c.expiryDate).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ` (${c.trialDurationHours || 1}h)`
-          : (c.expiryDate || 'N/A');
+          ? new Date(c.expiryDate).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ` (${escHtml(c.trialDurationHours || 1)}h)`
+          : escHtml(c.expiryDate || 'N/A');
 
         const typeBadge = c.isTrial
-          ? `<span class="ml-1.5 px-2 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-500/35 text-[10px] font-bold text-cyan-300">TRIAL ${c.trialDurationHours || 1}H</span>`
+          ? `<span class="ml-1.5 px-2 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-500/35 text-[10px] font-bold text-cyan-300">TRIAL ${escHtml(c.trialDurationHours || 1)}H</span>`
           : `<span class="ml-1.5 px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/25 text-[10px] font-semibold text-emerald-300">PAID</span>`;
+
+        const renewBadge = isPendingRenew
+          ? `<span class="ml-1 px-1.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/35 text-[9px] font-bold text-amber-300">⏳ Renew Pending</span>`
+          : '';
 
         let billingBadge = `<span class="text-[11px] font-mono text-cyan-300">Free Trial (৳0)</span>`;
         if (!c.isTrial) {
@@ -1750,23 +2039,33 @@
         if (isPendingPay) {
           statusBadgeHtml = `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-950 text-amber-300 border border-amber-700 animate-pulse">⏳ PENDING VERIFY</span>`;
         } else if (isBlocked || v.expired) {
-          statusBadgeHtml = `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-red-950 text-red-400 border border-red-900">${isBlocked ? (c.blockedByDue ? 'Blocked (Due)' : (c.blockedReason === 'PAYMENT_REJECTED' ? 'Pay Rejected' : 'Blocked')) : 'Expired'}</span>`;
+          const blkText = isBlocked
+            ? (c.blockedByDue
+              ? 'Blocked (Due)'
+              : (c.blockedReason === 'PAYMENT_REJECTED'
+                ? 'Pay Rejected'
+                : (c.blockedReason === 'ADMIN_BLOCKED' || c.blockedByAdmin === true
+                  ? 'Blocked (Admin)'
+                  : (c.blockedReason === 'RESELLER_BLOCKED' ? 'Blocked (Reseller)' : 'Blocked'))))
+            : 'Expired';
+          statusBadgeHtml = `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-red-950 text-red-400 border border-red-900">${blkText}</span>`;
         } else {
-          statusBadgeHtml = `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${c.isTrial ? 'bg-cyan-950 text-cyan-300 border border-cyan-800' : 'bg-emerald-950 text-emerald-400 border border-emerald-900'}">${v.text}</span>`;
+          statusBadgeHtml = `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${c.isTrial ? 'bg-cyan-950 text-cyan-300 border border-cyan-800' : 'bg-emerald-950 text-emerald-400 border border-emerald-900'}">${escHtml(v.text)}</span>`;
         }
 
+        const safeId = escHtml(c.id);
         const tr = document.createElement('tr');
         tr.className = "hover:bg-zinc-900/40 transition";
         tr.innerHTML = `
           <td class="py-3 px-4 font-medium text-white">
             <div class="flex items-center flex-wrap gap-1">
-              <span>${c.email}</span>
-              ${typeBadge}
+              <span>${escHtml(c.email)}</span>
+              ${typeBadge}${renewBadge}
             </div>
           </td>
-          <td class="py-3 px-4 font-mono text-zinc-400">${c.password}</td>
+          <td class="py-3 px-4 font-mono text-zinc-400">${escHtml(c.password || '')}</td>
           <td class="py-3 px-4">
-            <div class="text-purple-400 font-medium">${c.assignedModel || 'Veo 3.1'}</div>
+            <div class="text-purple-400 font-medium">${escHtml(c.assignedModel || 'Veo 3.1 Fast')}</div>
             <div class="text-[11px] text-amber-300 font-mono">${Number(c.credits ?? 0).toLocaleString()} Cr</div>
           </td>
           <td class="py-3 px-4">${billingBadge}</td>
@@ -1775,20 +2074,21 @@
             ${statusBadgeHtml}
           </td>
           <td class="py-3 px-4 text-right space-x-1 whitespace-nowrap">
-            <button onclick="shareCustomerCredentials('${c.id}')" class="px-2.5 py-1 bg-cyan-500/15 hover:bg-cyan-500 text-cyan-300 hover:text-black border border-cyan-500/35 rounded-lg text-[11px] font-semibold transition" title="Copy Details & Website Link">Copy</button>
-            ${c.isTrial ? `<button onclick="extendTrialOneHour('${c.id}')" class="px-2 py-1 bg-zinc-800 hover:bg-zinc-700 text-cyan-300 rounded-lg text-[11px] font-semibold transition" title="Extend Trial +1 Hour">+1h</button>` : ''}
-            ${c.isTrial ? `<button onclick="openUpgradeTrialModal('${c.id}')" class="px-2 py-1 bg-emerald-500/20 hover:bg-emerald-500 text-emerald-300 hover:text-black border border-emerald-500/40 rounded-lg text-[11px] font-bold transition" title="Upgrade Trial to Paid">Upgrade</button>` : `<button onclick="openRenewPackageModal('${c.id}')" class="px-2 py-1 bg-amber-500/20 hover:bg-amber-500 text-amber-300 hover:text-black border border-amber-500/40 rounded-lg text-[11px] font-semibold transition" title="Renew / Add Package">+Pkg</button>`}
-            <button onclick="resetClientDevices('${c.id}')" class="p-1.5 text-zinc-400 hover:text-cyan-400" title="Reset 2-Device Lock"><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i></button>
-            <button onclick="openEditClientModal('${c.id}')" class="p-1.5 text-zinc-400 hover:text-white" title="Edit Account"><i data-lucide="edit-2" class="w-3.5 h-3.5"></i></button>
+            <button type="button" onclick="shareCustomerCredentials('${safeId}')" class="px-2.5 py-1 bg-cyan-500/15 hover:bg-cyan-500 text-cyan-300 hover:text-black border border-cyan-500/35 rounded-lg text-[11px] font-semibold transition" title="Copy Details & Website Link">Copy</button>
+            ${c.isTrial ? `<button type="button" onclick="extendTrialOneHour('${safeId}')" class="px-2 py-1 bg-zinc-800 hover:bg-zinc-700 text-cyan-300 rounded-lg text-[11px] font-semibold transition" title="Extend Trial +1 Hour">+1h</button>` : ''}
+            ${c.isTrial ? `<button type="button" onclick="openUpgradeTrialModal('${safeId}')" class="px-2 py-1 bg-emerald-500/20 hover:bg-emerald-500 text-emerald-300 hover:text-black border border-emerald-500/40 rounded-lg text-[11px] font-bold transition" title="Upgrade Trial to Paid">Upgrade</button>` : `<button type="button" onclick="openRenewPackageModal('${safeId}')" class="px-2 py-1 bg-amber-500/20 hover:bg-amber-500 text-amber-300 hover:text-black border border-amber-500/40 rounded-lg text-[11px] font-semibold transition" title="Renew / Add Package">+Pkg</button>`}
+            <button type="button" onclick="resetClientDevices('${safeId}')" class="p-1.5 text-zinc-400 hover:text-cyan-400 transition" title="Reset 2-Device Lock"><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i></button>
+            <button type="button" onclick="openEditClientModal('${safeId}')" class="p-1.5 text-zinc-400 hover:text-white transition" title="Edit Account"><i data-lucide="edit-2" class="w-3.5 h-3.5"></i></button>
             ${isPendingPay
               ? `<button type="button" disabled class="p-1.5 text-amber-400/50 cursor-not-allowed" title="Waiting for Admin Payment Approval"><i data-lucide="clock" class="w-3.5 h-3.5"></i></button>`
-              : `<button onclick="toggleClientStatus('${c.id}', ${!isBlocked})" class="p-1.5 text-zinc-400 hover:text-yellow-400" title="Block / Unblock"><i data-lucide="power" class="w-3.5 h-3.5"></i></button>`
+              : `<button type="button" onclick="toggleClientStatus('${safeId}', ${isBlocked ? 'true' : 'false'})" class="p-1.5 ${isBlocked ? 'text-emerald-400 hover:text-emerald-300' : 'text-zinc-400 hover:text-yellow-400'} transition" title="${isBlocked ? 'Unblock / Activate Account' : 'Block Account'}"><i data-lucide="power" class="w-3.5 h-3.5"></i></button>`
             }
           </td>
         `;
-        tbody.appendChild(tr);
+        frag.appendChild(tr);
       });
-      renderIcons();
+      tbody.appendChild(frag);
+      renderIcons(tbody);
     }
 
     document.getElementById('search-my-users').addEventListener('input', e => renderMyClients(e.target.value));
@@ -1887,9 +2187,34 @@
       navigator.clipboard.writeText(num).then(() => showToast(`Copied: ${num}`)).catch(() => showToast(`Number: ${num}`));
     }
 
+    function syncResGeneratorButtons(mode, context = 'create') {
+      const isTrialCreate = mode === 'trial' && context === 'create';
+      const eInp = document.getElementById('client-email');
+      const eBtn = document.getElementById('btn-res-gen-email');
+      const eHint = document.getElementById('res-email-gen-hint');
+      const pBtn = document.getElementById('btn-res-gen-pass');
+      const pHint = document.getElementById('res-pass-gen-hint');
+      if (eBtn) {
+        eBtn.classList.toggle('hidden', !isTrialCreate);
+        eBtn.classList.toggle('flex', isTrialCreate);
+      }
+      if (eInp) {
+        eInp.classList.toggle('pr-9', isTrialCreate);
+        eInp.classList.toggle('pr-3', !isTrialCreate);
+      }
+      if (eHint) eHint.classList.toggle('hidden', !isTrialCreate);
+      if (pBtn) {
+        pBtn.classList.remove('hidden');
+        pBtn.classList.add('flex');
+      }
+      if (pHint) pHint.classList.remove('hidden');
+      updateResGeneratorHintsUI();
+    }
+
     function setAccountModalMode(mode) {
       document.getElementById('client-account-mode').value = mode;
       const isTrial = mode === 'trial';
+      const isCreate = modalActionContext === 'create';
 
       document.getElementById('mode-btn-paid').className = !isTrial
         ? 'py-2 rounded-lg bg-emerald-500 text-black font-bold transition'
@@ -1903,15 +2228,26 @@
       document.getElementById('trial-fields-section').classList.toggle('hidden', !isTrial);
 
       const submitBtn = document.getElementById('client-submit-btn');
-      if (isTrial) {
+      if (isTrial && isCreate) {
         document.getElementById('client-modal-title').textContent = 'Create Free Trial Account (1-3 Hours)';
         submitBtn.className = 'px-4 py-2.5 bg-cyan-500 hover:bg-cyan-400 text-black text-xs font-bold rounded-xl shadow-lg';
         submitBtn.textContent = 'Create Free Trial';
-      } else {
+        generateResellerTrialEmail(true);
+        generateResellerPassword();
+      } else if (isCreate) {
         document.getElementById('client-modal-title').textContent = 'Create Paid Customer Account';
         submitBtn.className = 'px-4 py-2.5 bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-bold rounded-xl shadow-lg';
         submitBtn.textContent = 'Create Paid Account';
+        const emailInp = document.getElementById('client-email');
+        if (emailInp && emailInp.value.trim().toLowerCase().endsWith('@' + getEffectiveTrialDomain())) {
+          emailInp.value = '';
+        }
+        if (!document.getElementById('client-password').value.trim()) {
+          generateResellerPassword();
+        }
       }
+      syncResGeneratorButtons(mode, modalActionContext);
+      renderIcons(document.getElementById('client-modal'));
     }
 
     function setTrialHours(hrs) {
@@ -1932,14 +2268,16 @@
       }
       modalActionContext = 'create';
       document.getElementById('edit-client-id').value = '';
+      document.getElementById('res-editing-is-trial').value = 'false';
+      document.getElementById('res-editing-orig-expiry').value = '';
       document.getElementById('client-form').reset();
       document.getElementById('client-email').disabled = false;
       document.getElementById('account-mode-switcher').classList.remove('hidden');
       populateModelSelect();
       setAccountModalMode('trial');
       setTrialHours(1);
-      document.getElementById('client-modal').classList.replace('hidden', 'flex');
-      renderIcons();
+      showModalById('client-modal');
+      renderIcons(document.getElementById('client-modal'));
     }
 
     function openCreateClientModal() {
@@ -1949,6 +2287,8 @@
       }
       modalActionContext = 'create';
       document.getElementById('edit-client-id').value = '';
+      document.getElementById('res-editing-is-trial').value = 'false';
+      document.getElementById('res-editing-orig-expiry').value = '';
       document.getElementById('client-form').reset();
       document.getElementById('client-email').disabled = false;
       document.getElementById('account-mode-switcher').classList.remove('hidden');
@@ -1961,11 +2301,12 @@
       document.getElementById('client-expiry').value = nextMonth.toISOString().split('T')[0];
 
       setAccountModalMode('paid');
+      generateResellerPassword();
       selectPaidPackage(1);
       setPaidBillingType('direct');
       syncPaymentGatewaysVisibility();
-      document.getElementById('client-modal').classList.replace('hidden', 'flex');
-      renderIcons();
+      showModalById('client-modal');
+      renderIcons(document.getElementById('client-modal'));
     }
 
     function openUpgradeTrialModal(uid) {
@@ -1978,11 +2319,12 @@
       modalActionContext = 'upgrade';
       document.getElementById('client-form').reset();
       document.getElementById('edit-client-id').value = c.id;
-      document.getElementById('client-email').value = c.email;
+      document.getElementById('res-editing-is-trial').value = 'false';
+      document.getElementById('res-editing-orig-expiry').value = '';
+      document.getElementById('client-email').value = c.email || '';
       document.getElementById('client-email').disabled = true;
-      document.getElementById('client-password').value = c.password;
-      populateModelSelect();
-      document.getElementById('client-model').value = c.assignedModel || '';
+      document.getElementById('client-password').value = c.password || '';
+      populateModelSelect(c.assignedModel || 'Veo 3.1 Fast');
 
       const nextMonth = new Date();
       nextMonth.setDate(nextMonth.getDate() + 30);
@@ -1998,14 +2340,15 @@
       selectPaidPackage(1);
       setPaidBillingType('direct');
       syncPaymentGatewaysVisibility();
+      syncResGeneratorButtons('paid', 'upgrade');
 
       document.getElementById('client-modal-title').textContent = 'Upgrade Trial to Paid Package';
       const submitBtn = document.getElementById('client-submit-btn');
       submitBtn.className = 'px-4 py-2.5 bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-bold rounded-xl shadow-lg';
       submitBtn.textContent = 'Upgrade to Paid';
 
-      document.getElementById('client-modal').classList.replace('hidden', 'flex');
-      renderIcons();
+      showModalById('client-modal');
+      renderIcons(document.getElementById('client-modal'));
     }
 
     function openRenewPackageModal(uid) {
@@ -2018,11 +2361,12 @@
       modalActionContext = 'renew';
       document.getElementById('client-form').reset();
       document.getElementById('edit-client-id').value = c.id;
-      document.getElementById('client-email').value = c.email;
+      document.getElementById('res-editing-is-trial').value = 'false';
+      document.getElementById('res-editing-orig-expiry').value = '';
+      document.getElementById('client-email').value = c.email || '';
       document.getElementById('client-email').disabled = true;
-      document.getElementById('client-password').value = c.password;
-      populateModelSelect();
-      document.getElementById('client-model').value = c.assignedModel || '';
+      document.getElementById('client-password').value = c.password || '';
+      populateModelSelect(c.assignedModel || 'Veo 3.1 Fast');
 
       const base = (c.expiryDate && new Date(c.expiryDate) > new Date()) ? new Date(c.expiryDate) : new Date();
       base.setDate(base.getDate() + 30);
@@ -2038,45 +2382,51 @@
       selectPaidPackage(1);
       setPaidBillingType('direct');
       syncPaymentGatewaysVisibility();
+      syncResGeneratorButtons('paid', 'renew');
 
       document.getElementById('client-modal-title').textContent = 'Add / Renew Credit Package';
       const submitBtn = document.getElementById('client-submit-btn');
       submitBtn.className = 'px-4 py-2.5 bg-amber-500 hover:bg-amber-400 text-black text-xs font-bold rounded-xl shadow-lg';
       submitBtn.textContent = 'Add Package Credits';
 
-      document.getElementById('client-modal').classList.replace('hidden', 'flex');
-      renderIcons();
+      showModalById('client-modal');
+      renderIcons(document.getElementById('client-modal'));
     }
 
     function openEditClientModal(uid) {
       const c = myClients.find(x => x.id === uid);
       if (!c) return;
       modalActionContext = 'edit';
-      populateModelSelect();
+      document.getElementById('edit-client-id').value = c.id;
+      document.getElementById('res-editing-is-trial').value = c.isTrial ? 'true' : 'false';
+      document.getElementById('res-editing-orig-expiry').value = c.expiryDate || '';
+      populateModelSelect(c.assignedModel || 'Veo 3.1 Fast');
+
       document.getElementById('account-mode-switcher').classList.add('hidden');
       document.getElementById('paid-fields-section').classList.remove('hidden');
       document.getElementById('trial-fields-section').classList.add('hidden');
       document.getElementById('package-selector-block').classList.add('hidden');
       document.getElementById('billing-mode-block').classList.add('hidden');
 
-      document.getElementById('client-modal-title').textContent = 'Edit Customer Details';
-      document.getElementById('edit-client-id').value = c.id;
-      document.getElementById('client-email').value = c.email;
+      document.getElementById('client-modal-title').textContent = c.isTrial ? 'Edit Trial Customer' : 'Edit Customer Details';
+      document.getElementById('client-email').value = c.email || '';
       document.getElementById('client-email').disabled = true;
-      document.getElementById('client-password').value = c.password;
-      document.getElementById('client-model').value = c.assignedModel || '';
+      document.getElementById('client-password').value = c.password || '';
+      document.getElementById('client-model').value = c.assignedModel || 'Veo 3.1 Fast';
       document.getElementById('client-expiry').value = (c.expiryDate || '').split('T')[0];
 
+      syncResGeneratorButtons('paid', 'edit');
+
       const submitBtn = document.getElementById('client-submit-btn');
-      submitBtn.className = 'px-4 py-2.5 bg-emerald-500 text-black text-xs font-bold rounded-xl';
+      submitBtn.className = 'px-4 py-2.5 bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-bold rounded-xl';
       submitBtn.textContent = 'Save Changes';
 
-      document.getElementById('client-modal').classList.replace('hidden', 'flex');
-      renderIcons();
+      showModalById('client-modal');
+      renderIcons(document.getElementById('client-modal'));
     }
 
     function closeClientModal() {
-      document.getElementById('client-modal').classList.replace('flex', 'hidden');
+      hideModalById('client-modal');
     }
 
     function addClientDays(days) {
@@ -2088,110 +2438,153 @@
 
     document.getElementById('client-form').addEventListener('submit', async (e) => {
       e.preventDefault();
+      if (!currentReseller) {
+        showToast('সেশন পাওয়া যায়নি, পুনরায় লগইন করুন!', true);
+        return;
+      }
+
       const editId = document.getElementById('edit-client-id').value;
       const mode = document.getElementById('client-account-mode').value;
       const email = document.getElementById('client-email').value.trim().toLowerCase();
       const password = document.getElementById('client-password').value.trim();
-      const assignedModel = document.getElementById('client-model').value;
-      const expiryDate = document.getElementById('client-expiry').value;
+      const assignedModel = document.getElementById('client-model').value || 'Veo 3.1 Fast';
+      const dateVal = document.getElementById('client-expiry').value;
+      const isEditingTrial = document.getElementById('res-editing-is-trial').value === 'true';
+      const origExpiry = document.getElementById('res-editing-orig-expiry').value;
 
-      // 1. Simple Edit (Password / Model / Expiry)
-      if (modalActionContext === 'edit' && editId) {
-        await db.collection('users').doc(editId).update({
-          password,
-          assignedModel,
-          expiryDate
-        });
-        closeClientModal();
-        showToast("কাস্টমার তথ্য আপডেট হয়েছে!");
+      if (!email || !email.includes('@')) {
+        showToast('সঠিক ইমেইল এড্রেস দিন!', true);
         return;
       }
-
-      // 2. Free Trial Creation (ONLY 1h, 2h, 3h — Unlimited per day, ৳0 cost)
-      if (mode === 'trial' && modalActionContext === 'create') {
-        const dupSnap = await db.collection('users').where('email', '==', email).get();
-        if (!dupSnap.empty) {
-          showToast("এই ইমেইল দিয়ে ইতিমধ্যে একটি অ্যাকাউন্ট তৈরি আছে!", true);
-          return;
-        }
-
-        const rawH = Number(document.getElementById('trial-hours-input').value || 1);
-        const trialHours = [1, 2, 3].includes(rawH) ? rawH : 1;
-        const trialQuotaCr = Number(document.getElementById('trial-quota-select').value || 30);
-        const exactExpiryIso = new Date(Date.now() + trialHours * 60 * 60 * 1000).toISOString();
-
-        await db.collection('users').add({
-          email,
-          password,
-          assignedModel,
-          expiryDate: exactExpiryIso,
-          credits: trialQuotaCr,
-          isTrial: true,
-          trialDurationHours: trialHours,
-          active: true,
-          paymentVerified: true,
-          pendingVerification: false,
-          createdBy: currentReseller.id,
-          createdByEmail: currentReseller.email,
-          createdAt: firebase.firestore.FieldValue.serverTimestamp()
-        });
-
-        await logResellerTx('trial_created', `Free Trial (${trialHours}h): ${email}`, 0);
-        closeClientModal();
-        showToast(`${trialHours} ঘণ্টার ফ্রি ট্রায়াল অ্যাকাউন্ট তৈরি হয়েছে!`);
-        openShareCredsWithData({ email, password, assignedModel, credits: trialQuotaCr, isTrial: true, trialDurationHours: trialHours, expiryDate: exactExpiryIso, pendingVerification: false });
+      if (!password) {
+        showToast('পাসওয়ার্ড দিন অথবা রিলোড বাটনে ক্লিক করুন!', true);
         return;
-      }
-
-      // 3. Paid Account Creation / Upgrade / Renew (Unlimited Direct Pay or Up to Due Limit)
-      if (!expiryDate) {
-        showToast("মেয়াদের তারিখ নির্বাচন করুন!", true);
-        return;
-      }
-
-      const pkgNum = Number(document.getElementById('selected-package-num').value || 1);
-      const pkg = packageRates[pkgNum] || packageRates[1];
-      const billingType = document.getElementById('paid-billing-type').value; // 'direct' or 'due'
-      const tier = getResellerTierInfo(currentReseller);
-
-      let sender = '';
-      let trxId = '';
-
-      if (billingType === 'direct') {
-        if (getActiveGateways().length === 0) {
-          showToast('বর্তমানে কোনো ডিরেক্ট পেমেন্ট মেথড চালু নেই!', true);
-          return;
-        }
-        sender = document.getElementById('inl-sender').value.trim();
-        trxId = document.getElementById('inl-trx').value.trim().toUpperCase();
-        if (!sender || !trxId) {
-          showToast('সরাসরি পেমেন্টের জন্য প্রেরক নম্বর ও Transaction ID (TrxID) দিন!', true);
-          return;
-        }
-      } else {
-        if (!tier.canDue) {
-          showToast('Regular Panel-এ বাকি রাখা যাবে না! সরাসরি পেমেন্ট নির্বাচন করুন।', true);
-          return;
-        }
-        const curDue = Number(currentReseller.dueAmount ?? 0);
-        if (curDue + pkg.priceBdt > tier.limitBdt) {
-          showToast(`আপনার ${tier.name}-এর ডিউ লিমিট (৳${tier.limitBdt.toLocaleString()}) অতিক্রম করছে! আগে বকেয়া পরিশোধ করুন।`, true);
-          return;
-        }
-      }
-
-      if (modalActionContext === 'create') {
-        const dupSnap = await db.collection('users').where('email', '==', email).get();
-        if (!dupSnap.empty) {
-          showToast("এই ইমেইল দিয়ে ইতিমধ্যে একটি অ্যাকাউন্ট তৈরি আছে!", true);
-          return;
-        }
       }
 
       const submitBtn = document.getElementById('client-submit-btn');
-      submitBtn.disabled = true;
+      const prevBtnText = submitBtn ? submitBtn.textContent : 'Save';
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Saving...';
+      }
 
       try {
+        // 1. Simple Edit (Password / Model / Expiry — preserves trial ISO time if date unchanged)
+        if (modalActionContext === 'edit' && editId) {
+          const expiryDate = (isEditingTrial && origExpiry && origExpiry.split('T')[0] === dateVal)
+            ? origExpiry
+            : dateVal;
+          if (!expiryDate) {
+            showToast('মেয়াদের তারিখ নির্বাচন করুন!', true);
+            return;
+          }
+          await db.collection('users').doc(editId).update({
+            password,
+            assignedModel,
+            expiryDate
+          });
+          closeClientModal();
+          showToast("কাস্টমার তথ্য আপডেট হয়েছে!");
+          return;
+        }
+
+        // 2. Free Trial Creation (1h, 2h, 3h — ৳0 cost)
+        if (mode === 'trial' && modalActionContext === 'create') {
+          const dupMem = myClients.some(u => (u.email || '').trim().toLowerCase() === email);
+          if (dupMem) {
+            showToast("এই ইমেইল দিয়ে ইতিমধ্যে একটি অ্যাকাউন্ট তৈরি আছে!", true);
+            return;
+          }
+          const dupSnap = await db.collection('users').where('email', '==', email).get();
+          if (!dupSnap.empty) {
+            showToast("এই ইমেইল দিয়ে ইতিমধ্যে একটি অ্যাকাউন্ট তৈরি আছে!", true);
+            return;
+          }
+
+          const rawH = Number(document.getElementById('trial-hours-input').value || 1);
+          const trialHours = [1, 2, 3].includes(rawH) ? rawH : 1;
+          const trialQuotaCr = Number(document.getElementById('trial-quota-select').value || 30);
+          const exactExpiryIso = new Date(Date.now() + trialHours * 60 * 60 * 1000).toISOString();
+
+          await db.collection('users').add({
+            email,
+            password,
+            assignedModel,
+            expiryDate: exactExpiryIso,
+            credits: trialQuotaCr,
+            isTrial: true,
+            trialDurationHours: trialHours,
+            active: true,
+            activeDevices: [],
+            paymentVerified: true,
+            pendingVerification: false,
+            pendingRenewal: false,
+            blockedByDue: false,
+            blockedByAdmin: false,
+            blockedReason: '',
+            createdBy: currentReseller.id,
+            createdByEmail: currentReseller.email,
+            createdAt: firebase.firestore.FieldValue.serverTimestamp()
+          });
+
+          await logResellerTx('trial_created', `Free Trial (${trialHours}h): ${email}`, 0);
+          closeClientModal();
+          showToast(`${trialHours} ঘণ্টার ফ্রি ট্রায়াল অ্যাকাউন্ট তৈরি হয়েছে!`);
+          openShareCredsWithData({ email, password, assignedModel, credits: trialQuotaCr, isTrial: true, trialDurationHours: trialHours, expiryDate: exactExpiryIso, pendingVerification: false });
+          return;
+        }
+
+        // 3. Paid Account Creation / Upgrade / Renew
+        const expiryDate = dateVal;
+        if (!expiryDate) {
+          showToast("মেয়াদের তারিখ নির্বাচন করুন!", true);
+          return;
+        }
+
+        const pkgNum = Number(document.getElementById('selected-package-num').value || 1);
+        const pkg = packageRates[pkgNum] || packageRates[1];
+        const billingType = document.getElementById('paid-billing-type').value;
+        const tier = getResellerTierInfo(currentReseller);
+
+        let sender = '';
+        let trxId = '';
+
+        if (billingType === 'direct') {
+          if (getActiveGateways().length === 0) {
+            showToast('বর্তমানে কোনো ডিরেক্ট পেমেন্ট মেথড চালু নেই!', true);
+            return;
+          }
+          sender = document.getElementById('inl-sender').value.trim();
+          trxId = document.getElementById('inl-trx').value.trim().toUpperCase();
+          if (!sender || !trxId) {
+            showToast('সরাসরি পেমেন্টের জন্য প্রেরক নম্বর ও Transaction ID (TrxID) দিন!', true);
+            return;
+          }
+        } else {
+          if (!tier.canDue) {
+            showToast('Regular Panel-এ বাকি রাখা যাবে না! সরাসরি পেমেন্ট নির্বাচন করুন।', true);
+            return;
+          }
+          const curDue = Number(currentReseller.dueAmount ?? 0);
+          if (curDue + pkg.priceBdt > tier.limitBdt) {
+            showToast(`আপনার ${tier.name}-এর ডিউ লিমিট (৳${tier.limitBdt.toLocaleString()}) অতিক্রম করছে! আগে বকেয়া পরিশোধ করুন।`, true);
+            return;
+          }
+        }
+
+        if (modalActionContext === 'create') {
+          const dupMem = myClients.some(u => (u.email || '').trim().toLowerCase() === email);
+          if (dupMem) {
+            showToast("এই ইমেইল দিয়ে ইতিমধ্যে একটি অ্যাকাউন্ট তৈরি আছে!", true);
+            return;
+          }
+          const dupSnap = await db.collection('users').where('email', '==', email).get();
+          if (!dupSnap.empty) {
+            showToast("এই ইমেইল দিয়ে ইতিমধ্যে একটি অ্যাকাউন্ট তৈরি আছে!", true);
+            return;
+          }
+        }
+
         let targetUserId = editId;
         const isDirect = billingType === 'direct';
 
@@ -2205,10 +2598,12 @@
             packageCredits: pkg.credits,
             packagePriceBdt: pkg.priceBdt,
             billingMode: billingType,
-            // Direct Payment accounts stay PENDING (active: false) until Admin verifies TrxID!
             paymentVerified: !isDirect,
             pendingVerification: isDirect,
+            pendingRenewal: false,
             blockedReason: isDirect ? 'PENDING_PAYMENT_VERIFY' : '',
+            blockedByDue: false,
+            blockedByAdmin: false,
             isTrial: false,
             active: !isDirect,
             activeDevices: [],
@@ -2228,18 +2623,20 @@
             billingMode: billingType,
             paymentVerified: !isDirect,
             pendingVerification: isDirect,
+            pendingRenewal: false,
             blockedReason: isDirect ? 'PENDING_PAYMENT_VERIFY' : '',
             isTrial: false,
             active: !isDirect,
-            blockedByDue: false
+            blockedByDue: false,
+            blockedByAdmin: false
           });
         } else if (modalActionContext === 'renew' && editId) {
           if (isDirect) {
-            // Keep existing account state until Admin verifies the renewal TrxID
+            // Keep existing active account accessible while renewal TrxID awaits Admin verification
             await db.collection('users').doc(editId).update({
               password,
               assignedModel,
-              pendingVerification: true
+              pendingRenewal: true
             });
           } else {
             await db.collection('users').doc(editId).update({
@@ -2250,6 +2647,10 @@
               packageCredits: pkg.credits,
               packagePriceBdt: pkg.priceBdt,
               billingMode: 'due',
+              pendingRenewal: false,
+              blockedByDue: false,
+              blockedByAdmin: false,
+              blockedReason: '',
               active: true
             });
           }
@@ -2295,7 +2696,9 @@
         closeClientModal();
         showToast(billingType === 'due'
           ? `বকেয়া হিসাবে অ্যাকাউন্ট তৈরি হয়েছে (+৳${pkg.priceBdt} Due)! ২৪ ঘণ্টার মধ্যে পরিশোধ করুন।`
-          : `অ্যাকাউন্ট পেন্ডিং অবস্থায় তৈরি হয়েছে! অ্যাডমিন পেমেন্ট অ্যাপ্রুভ করলেই লগইন চালু হবে।`
+          : (modalActionContext === 'renew'
+            ? `রিনিউ রিকোয়েস্ট সাবমিট হয়েছে! অ্যাডমিন ভেরিফাই করলেই ক্রেডিট যোগ হবে।`
+            : `অ্যাকাউন্ট পেন্ডিং অবস্থায় তৈরি হয়েছে! অ্যাডমিন পেমেন্ট অ্যাপ্রুভ করলেই লগইন চালু হবে।`)
         );
         openShareCredsWithData({
           email,
@@ -2304,12 +2707,16 @@
           credits: pkg.credits,
           isTrial: false,
           expiryDate,
-          pendingVerification: isDirect
+          pendingVerification: isDirect && modalActionContext !== 'renew'
         });
       } catch (err) {
-        showToast('ত্রুটি হয়েছে: ' + err.message, true);
+        console.error('Reseller client-form error:', err);
+        showToast('ত্রুটি হয়েছে: ' + (err.message || err), true);
       } finally {
-        submitBtn.disabled = false;
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = prevBtnText;
+        }
       }
     });
 
@@ -2319,22 +2726,48 @@
           activeDevices: [],
           assignedProjectUrl: ""
         });
-        showToast("ডিভাইস সেশন রিসেট হয়েছে!");
+        showToast("ডিভাইস সেশন সফলভাবে রিসেট হয়েছে!");
       });
     }
 
     async function toggleClientStatus(uid, nextActive) {
       const c = myClients.find(x => x.id === uid);
-      if (c && (c.pendingVerification === true || c.blockedReason === 'PENDING_PAYMENT_VERIFY')) {
-        showToast('অ্যাডমিন পেমেন্ট ভেরিফাই না করা পর্যন্ত এই অ্যাকাউন্ট আনব্লক করা যাবে না!', true);
+      if (!c) {
+        showToast('কাস্টমার তথ্য পাওয়া যায়নি, Refresh করুন!', true);
         return;
       }
-      await db.collection('users').doc(uid).update({
-        active: nextActive,
-        blockedByDue: false,
-        blockedReason: ''
-      });
-      showToast(nextActive ? "কাস্টমার আনব্লক হয়েছে!" : "কাস্টমার ব্লক করা হয়েছে!");
+      const isUnverifiedNew = c.blockedReason === 'PENDING_PAYMENT_VERIFY' && c.paymentVerified !== true;
+      if (nextActive && isUnverifiedNew) {
+        showToast('নতুন ডিরেক্ট-পেমেন্ট অ্যাকাউন্ট অ্যাডমিন ভেরিফাই না করা পর্যন্ত আনব্লক করা যাবে না!', true);
+        return;
+      }
+      if (nextActive && c.blockedByDue === true && currentReseller?.blockedReason === 'DUE_OVERDUE_24H') {
+        showToast('২৪ ঘণ্টার বকেয়া পরিশোধ করলে এই অ্যাকাউন্ট স্বয়ংক্রিয়ভাবে আনব্লক হবে!', true);
+        return;
+      }
+      try {
+        // Allows reseller to unblock accounts even if blocked from Main Admin panel (ADMIN_BLOCKED)
+        const payload = nextActive
+          ? {
+              active: true,
+              paymentVerified: true,
+              pendingVerification: false,
+              pendingRenewal: false,
+              blockedByDue: false,
+              blockedByAdmin: false,
+              blockedReason: ''
+            }
+          : {
+              active: false,
+              blockedByAdmin: false,
+              blockedReason: 'RESELLER_BLOCKED'
+            };
+        await db.collection('users').doc(uid).update(payload);
+        showToast(nextActive ? "কাস্টমার আনব্লক হয়েছে!" : "কাস্টমার ব্লক করা হয়েছে!");
+      } catch (err) {
+        console.error('toggleClientStatus error:', err);
+        showToast('ব্লক/আনব্লক ব্যর্থ হয়েছে: ' + (err.message || err), true);
+      }
     }
 
     async function logResellerTx(type, label, amountBdt) {
@@ -2363,7 +2796,7 @@
         return `
           <div class="p-2.5 rounded-xl bg-[#0a0a0c] border border-zinc-800/90 flex items-center justify-between text-xs">
             <div class="min-w-0 pr-2">
-              <div class="text-zinc-200 font-medium truncate">${item.label || item.type}</div>
+              <div class="text-zinc-200 font-medium truncate">${escHtml(item.label || item.type || '')}</div>
               <div class="text-[10px] font-mono text-zinc-500">${dt}</div>
             </div>
             <span class="font-mono font-bold ${badgeColor} shrink-0">${amtText}</span>
@@ -2374,7 +2807,7 @@
 
     /* ==================== MODERNIZED SHAREABLE CREDENTIALS & WEBSITE LINK MODAL ==================== */
     function openShareCredsWithData(c) {
-      const isPending = c.pendingVerification === true || c.blockedReason === 'PENDING_PAYMENT_VERIFY';
+      const isPending = c.blockedReason === 'PENDING_PAYMENT_VERIFY' && c.paymentVerified !== true;
       const statusPill = document.getElementById('rcpt-status-pill');
       const creditsPill = document.getElementById('rcpt-credits-pill');
       const valPill = document.getElementById('rcpt-validity-pill');
@@ -2415,7 +2848,7 @@
 
       document.getElementById('share-creds-text').value = msg;
       document.getElementById('copy-receipt-lbl').textContent = 'Copy Full Details';
-      document.getElementById('share-creds-modal').classList.replace('hidden', 'flex');
+      showModalById('share-creds-modal');
       renderIcons();
     }
 
@@ -2426,7 +2859,7 @@
     }
 
     function closeShareCredsModal() {
-      document.getElementById('share-creds-modal').classList.replace('flex', 'hidden');
+      hideModalById('share-creds-modal');
     }
 
     function copyShareCredsBox() {
@@ -2447,15 +2880,22 @@
     async function extendTrialOneHour(uid) {
       const c = myClients.find(x => x.id === uid);
       if (!c) return;
-      const baseMs = Math.max(Date.now(), new Date(c.expiryDate || Date.now()).getTime());
-      const nextIso = new Date(baseMs + 60 * 60 * 1000).toISOString();
-      const nextHours = Number(c.trialDurationHours || 1) + 1;
-      await db.collection('users').doc(uid).update({
-        expiryDate: nextIso,
-        trialDurationHours: nextHours,
-        active: true
-      });
-      showToast(`${c.email}-এর ট্রায়াল +১ ঘণ্টা বাড়ানো হয়েছে (৳0)!`);
+      try {
+        const baseMs = Math.max(Date.now(), new Date(c.expiryDate || Date.now()).getTime());
+        const nextIso = new Date(baseMs + 60 * 60 * 1000).toISOString();
+        const nextHours = Number(c.trialDurationHours || 1) + 1;
+        await db.collection('users').doc(uid).update({
+          expiryDate: nextIso,
+          trialDurationHours: nextHours,
+          active: true,
+          blockedByAdmin: false,
+          blockedReason: ''
+        });
+        showToast(`${c.email}-এর ট্রায়াল +১ ঘণ্টা বাড়ানো হয়েছে (৳0)!`);
+      } catch (err) {
+        console.error('extendTrialOneHour error:', err);
+        showToast('ট্রায়াল বাড়ানো যায়নি: ' + (err.message || err), true);
+      }
     }
 
     function cleanExpiredTrials() {
