@@ -8,8 +8,6 @@
   
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/lucide@latest"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
 
   <style>
     ::-webkit-scrollbar { width: 4px; height: 4px; }
@@ -943,23 +941,660 @@
   </div>
 
   <script>
-    const firebaseConfig = {
-      apiKey: "AIzaSyDdtiWw6gzYFqSyuq2-ufFzmJ1PZyL2bCE",
-      authDomain: "flow-studio-a283b.firebaseapp.com",
-      projectId: "flow-studio-a283b",
-      storageBucket: "flow-studio-a283b.firebasestorage.app",
-      messagingSenderId: "539719108009",
-      appId: "1:539719108009:web:b5978cbb311019703d30b8",
-      measurementId: "G-CT21P2M6XY"
+    /* ================= POCKETBASE REALTIME ADAPTER (Drop-in Firestore API) ================= */
+    const PB_URL = 'https://db.15-235-246-137.sslip.io';
+
+    const firebase = {
+      apps: [1],
+      initializeApp() {},
+      firestore: Object.assign(
+        () => window.__pbDb,
+        {
+          FieldValue: {
+            increment(n) { return { __pbOp: 'inc', value: Number(n || 0) }; },
+            serverTimestamp() { return { __pbOp: 'ts' }; }
+          }
+        }
+      )
     };
 
-    if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
+    function createPocketFirestore(baseUrl) {
+      const cleanBase = String(baseUrl || '').replace(/\/+$/, '');
+      const pbIdCache = new Map(); // `${col}:${docKey}` -> pb internal id
+      const activeListeners = new Set();
+      const topicHandlers = new Map(); // topic -> EventListener
+      let eventSource = null;
+      let pbClientId = '';
+      let hasConnectedOnce = false;
+      let subSyncTimer = null;
+
+      function escFilter(v) {
+        return String(v ?? '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+      }
+
+      function genDocKey(col) {
+        const rand = Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 6);
+        return `${String(col || 'doc').slice(0, 3)}_${Date.now().toString(36)}${rand}`;
+      }
+
+      async function pbFetch(path, options = {}, timeoutMs = 12000) {
+        const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const tid = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+        try {
+          const headers = { 'Accept': 'application/json', ...(options.headers || {}) };
+          if (options.body && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
+          const res = await fetch(`${cleanBase}${path}`, {
+            ...options,
+            headers,
+            signal: ctrl ? ctrl.signal : undefined
+          });
+          if (res.status === 204) return null;
+          const text = await res.text();
+          let data = null;
+          try { data = text ? JSON.parse(text) : null; } catch (e) { data = { raw: text }; }
+          if (!res.ok) {
+            const err = new Error((data && (data.message || data.error)) || `PocketBase HTTP ${res.status}`);
+            err.status = res.status;
+            err.pbData = data;
+            // Detect unique email constraint
+            const dStr = JSON.stringify(data || {});
+            if (dStr.includes('validation_not_unique') && dStr.includes('email')) {
+              err.code = 'already-exists';
+              err.message = 'এই ইমেইল দিয়ে ইতিমধ্যে একটি অ্যাকাউন্ট তৈরি আছে!';
+            } else if (res.status === 403 || res.status === 401) {
+              err.code = 'permission-denied';
+            } else if (res.status === 404) {
+              err.code = 'not-found';
+            }
+            throw err;
+          }
+          return data;
+        } catch (err) {
+          if (err && err.name === 'AbortError') {
+            const te = new Error(`VPS ডেটাবেজ টাইমআউট (${Math.round(timeoutMs / 1000)}s)`);
+            te.code = 'deadline-exceeded';
+            throw te;
+          }
+          throw err;
+        } finally {
+          if (tid) clearTimeout(tid);
+        }
+      }
+
+      function stripMeta(rec) {
+        const out = {};
+        if (!rec || typeof rec !== 'object') return out;
+        for (const [k, v] of Object.entries(rec)) {
+          if (k === 'id' || k === 'collectionId' || k === 'collectionName' || k === 'created' || k === 'updated' || k === 'docKey' || k === 'expand') continue;
+          out[k] = v;
+        }
+        return out;
+      }
+
+      function recordToSnap(col, rec) {
+        const docKey = (rec && (rec.docKey || rec.id)) || '';
+        if (rec && rec.id && docKey) {
+          pbIdCache.set(`${col}:${docKey}`, rec.id);
+        }
+        if (col === 'settings') {
+          const inner = (rec && rec.data && typeof rec.data === 'object') ? { ...rec.data } : {};
+          return {
+            id: docKey,
+            exists: Boolean(rec),
+            data: () => ({ ...inner }),
+            ref: makeDocRef(col, docKey)
+          };
+        }
+        if (col === 'models') {
+          const m = {
+            id: (rec && (rec.modelId || rec.docKey)) || '',
+            name: (rec && rec.name) || '',
+            active: rec ? rec.active !== false : true,
+            cost: Number((rec && rec.cost) || 0)
+          };
+          return {
+            id: docKey,
+            exists: Boolean(rec),
+            data: () => ({ ...m }),
+            ref: makeDocRef(col, docKey)
+          };
+        }
+        const out = stripMeta(rec);
+        if (col === 'users' && !Array.isArray(out.activeDevices)) out.activeDevices = [];
+        if (col === 'flow_projects' && !Array.isArray(out.clips)) out.clips = [];
+        return {
+          id: docKey,
+          exists: Boolean(rec),
+          data: () => ({ ...out }),
+          ref: makeDocRef(col, docKey)
+        };
+      }
+
+      function missingSnap(col, docKey) {
+        return {
+          id: docKey,
+          exists: false,
+          data: () => undefined,
+          ref: makeDocRef(col, docKey)
+        };
+      }
+
+      function encodeWritePayload(col, obj, isPatch = false) {
+        const out = {};
+        if (!obj || typeof obj !== 'object') return out;
+        for (const [k, v] of Object.entries(obj)) {
+          if (v === undefined) continue;
+          const targetKey = (col === 'models' && k === 'id') ? 'modelId' : k;
+          if (v && typeof v === 'object' && v.__pbOp === 'ts') {
+            out[targetKey] = Date.now();
+          } else if (v && typeof v === 'object' && v.__pbOp === 'inc') {
+            const delta = Number(v.value || 0);
+            if (isPatch) {
+              if (delta >= 0) out[`${targetKey}+`] = delta;
+              else out[`${targetKey}-`] = Math.abs(delta);
+            } else {
+              out[targetKey] = delta;
+            }
+          } else if (v === null && (targetKey === 'dueDeadline' || targetKey === 'blockedAt' || targetKey === 'overdueAt' || targetKey === 'approvedAt' || targetKey === 'rejectedAt')) {
+            out[targetKey] = 0;
+          } else {
+            out[targetKey] = v;
+          }
+        }
+        return out;
+      }
+
+      function applySettingsOps(baseObj, patchObj) {
+        const next = { ...(baseObj || {}) };
+        for (const [k, v] of Object.entries(patchObj || {})) {
+          if (v === undefined) continue;
+          if (v && typeof v === 'object' && v.__pbOp === 'ts') next[k] = Date.now();
+          else if (v && typeof v === 'object' && v.__pbOp === 'inc') next[k] = Number(next[k] || 0) + Number(v.value || 0);
+          else next[k] = v;
+        }
+        return next;
+      }
+
+      async function findRecordByDocKey(col, docKey) {
+        const cachedId = pbIdCache.get(`${col}:${docKey}`);
+        if (cachedId) {
+          try {
+            const rec = await pbFetch(`/api/collections/${encodeURIComponent(col)}/records/${encodeURIComponent(cachedId)}`, {}, 10000);
+            if (rec && rec.id) return rec;
+          } catch (e) {
+            if (e && e.status === 404) pbIdCache.delete(`${col}:${docKey}`);
+            else throw e;
+          }
+        }
+        const flt = encodeURIComponent(`docKey='${escFilter(docKey)}'`);
+        const res = await pbFetch(`/api/collections/${encodeURIComponent(col)}/records?perPage=1&filter=${flt}`, {}, 10000);
+        if (res && Array.isArray(res.items) && res.items[0]) {
+          const rec = res.items[0];
+          pbIdCache.set(`${col}:${docKey}`, rec.id);
+          return rec;
+        }
+        return null;
+      }
+
+      function buildFilterString(filters) {
+        if (!filters || !filters.length) return '';
+        const parts = filters.map(f => {
+          const colField = f.field;
+          const v = f.value;
+          if (typeof v === 'boolean') return `${colField}=${v ? 'true' : 'false'}`;
+          if (typeof v === 'number') return `${colField}=${v}`;
+          return `${colField}='${escFilter(v)}'`;
+        });
+        return parts.length === 1 ? parts[0] : parts.map(p => `(${p})`).join(' && ');
+      }
+
+      function buildSortString(orders) {
+        if (!orders || !orders.length) return '';
+        return orders.map(o => (o.dir === 'desc' ? `-${o.field}` : o.field)).join(',');
+      }
+
+      function matchesFilters(dataObj, filters) {
+        if (!filters || !filters.length) return true;
+        for (const f of filters) {
+          if (dataObj[f.field] !== f.value) return false;
+        }
+        return true;
+      }
+
+      function buildQuerySnap(docsArr) {
+        return {
+          docs: docsArr,
+          empty: docsArr.length === 0,
+          size: docsArr.length,
+          forEach(cb) { docsArr.forEach(cb); }
+        };
+      }
+
+      function emitQueryListener(listener) {
+        if (!listener.active) return;
+        let arr = Array.from(listener.map.values());
+        if (listener.orders && listener.orders.length) {
+          arr.sort((a, b) => {
+            const da = a.data() || {};
+            const db_ = b.data() || {};
+            for (const o of listener.orders) {
+              const va = da[o.field] ?? 0;
+              const vb = db_[o.field] ?? 0;
+              if (va === vb) continue;
+              const cmp = va > vb ? 1 : -1;
+              return o.dir === 'desc' ? -cmp : cmp;
+            }
+            return 0;
+          });
+        }
+        if (listener.limit && arr.length > listener.limit) {
+          arr = arr.slice(0, listener.limit);
+        }
+        listener.cb(buildQuerySnap(arr));
+      }
+
+      async function fetchQueryRecords(col, filters, orders, limit) {
+        const flt = buildFilterString(filters);
+        const srt = buildSortString(orders);
+        const baseQs = [];
+        if (flt) baseQs.push(`filter=${encodeURIComponent(flt)}`);
+        if (srt) baseQs.push(`sort=${encodeURIComponent(srt)}`);
+
+        if (limit && limit > 0) {
+          const perPage = Math.min(500, limit);
+          const qs = [`page=1`, `perPage=${perPage}`, ...baseQs].join('&');
+          const res = await pbFetch(`/api/collections/${encodeURIComponent(col)}/records?${qs}`, {}, 12000);
+          return (res && Array.isArray(res.items)) ? res.items : [];
+        }
+
+        // Full paginated fetch (never silently truncates above 500 records!)
+        let page = 1;
+        let totalPages = 1;
+        const all = [];
+        do {
+          const qs = [`page=${page}`, `perPage=500`, ...baseQs].join('&');
+          const res = await pbFetch(`/api/collections/${encodeURIComponent(col)}/records?${qs}`, {}, 15000);
+          if (res && Array.isArray(res.items)) {
+            all.push(...res.items);
+            totalPages = Math.max(1, Number(res.totalPages || 1));
+          } else {
+            break;
+          }
+          page++;
+        } while (page <= totalPages && page <= 30);
+        return all;
+      }
+
+      /* ---- Shared PocketBase SSE Realtime Manager (1 connection per tab) ---- */
+      function ensureEventSource() {
+        if (eventSource || typeof EventSource === 'undefined') return;
+        try {
+          eventSource = new EventSource(`${cleanBase}/api/realtime`);
+          eventSource.addEventListener('PB_CONNECT', async (ev) => {
+            try {
+              const info = JSON.parse(ev.data || '{}');
+              pbClientId = info.clientId || '';
+              if (!pbClientId) return;
+              await postSubscriptions();
+              if (hasConnectedOnce) {
+                // Reconnect recovery: refresh active listeners once
+                for (const l of activeListeners) {
+                  if (l.active) refreshListener(l);
+                }
+              }
+              hasConnectedOnce = true;
+            } catch (e) {}
+          });
+          eventSource.onerror = () => {
+            // Native EventSource automatically reconnects with backoff
+          };
+          for (const [topic, handler] of topicHandlers.entries()) {
+            eventSource.addEventListener(topic, handler);
+          }
+        } catch (e) {
+          console.warn('PocketBase EventSource init error:', e);
+        }
+      }
+
+      function getNeededTopics() {
+        const set = new Set();
+        for (const l of activeListeners) {
+          if (!l.active) continue;
+          set.add(l.topic || l.col);
+        }
+        return Array.from(set);
+      }
+
+      function scheduleSubscriptionSync() {
+        if (subSyncTimer) clearTimeout(subSyncTimer);
+        subSyncTimer = setTimeout(() => {
+          postSubscriptions();
+        }, 40);
+      }
+
+      async function postSubscriptions() {
+        if (!pbClientId) return;
+        const subs = getNeededTopics();
+        try {
+          await pbFetch('/api/realtime', {
+            method: 'POST',
+            body: JSON.stringify({ clientId: pbClientId, subscriptions: subs })
+          }, 8000);
+        } catch (e) {
+          console.warn('PocketBase realtime subscribe error:', e);
+        }
+      }
+
+      function ensureTopicHandler(topic, col) {
+        if (topicHandlers.has(topic)) return;
+        const handler = (ev) => {
+          try {
+            const payload = JSON.parse(ev.data || '{}');
+            const action = payload.action;
+            const rec = payload.record;
+            if (!rec) return;
+            const recKey = rec.docKey || rec.id;
+            if (action === 'delete') {
+              pbIdCache.delete(`${col}:${recKey}`);
+            } else if (rec.id && recKey) {
+              pbIdCache.set(`${col}:${recKey}`, rec.id);
+            }
+            for (const l of activeListeners) {
+              if (!l.active || l.col !== col) continue;
+              if (l.isDoc) {
+                if (l.docKey === recKey || (l.pbId && l.pbId === rec.id)) {
+                  if (action === 'delete') l.cb(missingSnap(col, l.docKey));
+                  else l.cb(recordToSnap(col, rec));
+                }
+              } else {
+                const docSnap = recordToSnap(col, rec);
+                const d = docSnap.data() || {};
+                if (action === 'delete' || !matchesFilters(d, l.filters)) {
+                  if (l.map.has(docSnap.id)) {
+                    l.map.delete(docSnap.id);
+                    emitQueryListener(l);
+                  }
+                } else {
+                  l.map.set(docSnap.id, docSnap);
+                  emitQueryListener(l);
+                }
+              }
+            }
+          } catch (e) {
+            console.warn('PocketBase SSE parse error:', e);
+          }
+        };
+        topicHandlers.set(topic, handler);
+        if (eventSource) eventSource.addEventListener(topic, handler);
+      }
+
+      async function refreshListener(l) {
+        try {
+          if (l.isDoc) {
+            const rec = await findRecordByDocKey(l.col, l.docKey);
+            if (!l.active) return;
+            if (rec && rec.id) {
+              const targetTopic = `${l.col}/${rec.id}`;
+              if (l.topic !== targetTopic) {
+                l.pbId = rec.id;
+                l.topic = targetTopic;
+                ensureTopicHandler(targetTopic, l.col);
+                scheduleSubscriptionSync();
+              }
+              l.cb(recordToSnap(l.col, rec));
+            } else {
+              l.cb(missingSnap(l.col, l.docKey));
+            }
+          } else {
+            const items = await fetchQueryRecords(l.col, l.filters, l.orders, l.limit);
+            if (!l.active) return;
+            l.map.clear();
+            for (const rec of items) {
+              const snap = recordToSnap(l.col, rec);
+              l.map.set(snap.id, snap);
+            }
+            emitQueryListener(l);
+          }
+        } catch (err) {
+          if (l.active && typeof l.errCb === 'function') l.errCb(err);
+        }
+      }
+
+      function makeDocRef(col, docKey) {
+        const key = docKey || genDocKey(col);
+        return {
+          id: key,
+          _col: col,
+          async get() {
+            const rec = await findRecordByDocKey(col, key);
+            return rec ? recordToSnap(col, rec) : missingSnap(col, key);
+          },
+          async set(data, opts) {
+            const merge = Boolean(opts && opts.merge);
+            const existing = await findRecordByDocKey(col, key);
+            if (col === 'settings') {
+              const nextData = merge
+                ? applySettingsOps(existing ? existing.data : {}, data)
+                : applySettingsOps({}, data);
+              if (existing) {
+                await pbFetch(`/api/collections/settings/records/${encodeURIComponent(existing.id)}`, {
+                  method: 'PATCH',
+                  body: JSON.stringify({ docKey: key, data: nextData })
+                });
+                return;
+              }
+              try {
+                const created = await pbFetch(`/api/collections/settings/records`, {
+                  method: 'POST',
+                  body: JSON.stringify({ docKey: key, data: nextData })
+                });
+                if (created && created.id) pbIdCache.set(`${col}:${key}`, created.id);
+              } catch (e) {
+                const retry = await findRecordByDocKey(col, key);
+                if (retry) {
+                  await pbFetch(`/api/collections/settings/records/${encodeURIComponent(retry.id)}`, {
+                    method: 'PATCH',
+                    body: JSON.stringify({ docKey: key, data: merge ? applySettingsOps(retry.data, data) : nextData })
+                  });
+                  return;
+                }
+                throw e;
+              }
+              return;
+            }
+            if (existing) {
+              const body = encodeWritePayload(col, data, merge);
+              await pbFetch(`/api/collections/${encodeURIComponent(col)}/records/${encodeURIComponent(existing.id)}`, {
+                method: 'PATCH',
+                body: JSON.stringify(body)
+              });
+              return;
+            }
+            const body = { docKey: key, ...encodeWritePayload(col, data, false) };
+            try {
+              const created = await pbFetch(`/api/collections/${encodeURIComponent(col)}/records`, {
+                method: 'POST',
+                body: JSON.stringify(body)
+              });
+              if (created && created.id) pbIdCache.set(`${col}:${key}`, created.id);
+            } catch (e) {
+              if (e && e.code !== 'already-exists') {
+                const retry = await findRecordByDocKey(col, key);
+                if (retry) {
+                  await pbFetch(`/api/collections/${encodeURIComponent(col)}/records/${encodeURIComponent(retry.id)}`, {
+                    method: 'PATCH',
+                    body: JSON.stringify(encodeWritePayload(col, data, merge))
+                  });
+                  return;
+                }
+              }
+              throw e;
+            }
+          },
+          async update(data) {
+            const existing = await findRecordByDocKey(col, key);
+            if (!existing) {
+              const ne = new Error(`ডকুমেন্টটি পাওয়া যায়নি (${col}/${key})`);
+              ne.code = 'not-found';
+              throw ne;
+            }
+            if (col === 'settings') {
+              const nextData = applySettingsOps(existing.data, data);
+              await pbFetch(`/api/collections/settings/records/${encodeURIComponent(existing.id)}`, {
+                method: 'PATCH',
+                body: JSON.stringify({ data: nextData })
+              });
+              return;
+            }
+            const body = encodeWritePayload(col, data, true);
+            await pbFetch(`/api/collections/${encodeURIComponent(col)}/records/${encodeURIComponent(existing.id)}`, {
+              method: 'PATCH',
+              body: JSON.stringify(body)
+            });
+          },
+          async delete() {
+            const existing = await findRecordByDocKey(col, key);
+            if (!existing) return;
+            await pbFetch(`/api/collections/${encodeURIComponent(col)}/records/${encodeURIComponent(existing.id)}`, {
+              method: 'DELETE'
+            });
+            pbIdCache.delete(`${col}:${key}`);
+          },
+          onSnapshot(cb, errCb) {
+            const listener = {
+              col,
+              isDoc: true,
+              docKey: key,
+              pbId: pbIdCache.get(`${col}:${key}`) || '',
+              topic: col, // fallback until pbId resolved
+              cb,
+              errCb,
+              active: true
+            };
+            if (listener.pbId) listener.topic = `${col}/${listener.pbId}`;
+            activeListeners.add(listener);
+            ensureTopicHandler(listener.topic, col);
+            ensureEventSource();
+            scheduleSubscriptionSync();
+            refreshListener(listener);
+            return () => {
+              listener.active = false;
+              activeListeners.delete(listener);
+              scheduleSubscriptionSync();
+            };
+          }
+        };
+      }
+
+      function makeQuery(col, filters = [], orders = [], limitNum = 0) {
+        return {
+          where(field, op, value) {
+            return makeQuery(col, [...filters, { field, op, value }], orders, limitNum);
+          },
+          orderBy(field, dir = 'asc') {
+            return makeQuery(col, filters, [...orders, { field, dir: String(dir).toLowerCase() }], limitNum);
+          },
+          limit(n) {
+            return makeQuery(col, filters, orders, Math.max(0, Number(n) || 0));
+          },
+          doc(id) {
+            return makeDocRef(col, id);
+          },
+          async add(data) {
+            const docKey = genDocKey(col);
+            const ref = makeDocRef(col, docKey);
+            await ref.set(data, { merge: false });
+            return ref;
+          },
+          async get() {
+            const items = await fetchQueryRecords(col, filters, orders, limitNum);
+            return buildQuerySnap(items.map(rec => recordToSnap(col, rec)));
+          },
+          onSnapshot(cb, errCb) {
+            const listener = {
+              col,
+              isDoc: false,
+              filters,
+              orders,
+              limit: limitNum,
+              topic: col,
+              map: new Map(),
+              cb,
+              errCb,
+              active: true
+            };
+            activeListeners.add(listener);
+            ensureTopicHandler(col, col);
+            ensureEventSource();
+            scheduleSubscriptionSync();
+            refreshListener(listener);
+            return () => {
+              listener.active = false;
+              activeListeners.delete(listener);
+              scheduleSubscriptionSync();
+            };
+          }
+        };
+      }
+
+      function makeBatch() {
+        const ops = [];
+        return {
+          set(ref, data, opts) { ops.push({ type: 'set', ref, data, opts }); return this; },
+          update(ref, data) { ops.push({ type: 'update', ref, data }); return this; },
+          delete(ref) { ops.push({ type: 'delete', ref }); return this; },
+          async commit() {
+            const createdRefs = [];
+            try {
+              for (const op of ops) {
+                if (op.type === 'set') {
+                  await op.ref.set(op.data, op.opts);
+                  if (!op.opts || !op.opts.merge) createdRefs.push(op.ref);
+                } else if (op.type === 'update') {
+                  await op.ref.update(op.data);
+                } else if (op.type === 'delete') {
+                  await op.ref.delete();
+                }
+              }
+            } catch (err) {
+              // Best-effort cleanup of newly created docs in failed batch
+              for (const cr of createdRefs) {
+                try { await cr.delete(); } catch (e) {}
+              }
+              throw err;
+            }
+          }
+        };
+      }
+
+      async function runTransaction(fn) {
+        const b = makeBatch();
+        const tx = {
+          get(ref) { return ref.get(); },
+          set(ref, data, opts) { b.set(ref, data, opts); return tx; },
+          update(ref, data) { b.update(ref, data); return tx; },
+          delete(ref) { b.delete(ref); return tx; }
+        };
+        const res = await fn(tx);
+        await b.commit();
+        return res;
+      }
+
+      return {
+        collection(col) { return makeQuery(col); },
+        batch: makeBatch,
+        runTransaction
+      };
+    }
+
+    window.__pbDb = createPocketFirestore(PB_URL);
+
     const db = firebase.firestore();
 
     function withTimeout(promise, ms = 12000, label = 'সার্ভার রিকোয়েস্ট') {
       let timerId = null;
       const timeoutP = new Promise((_, reject) => {
-        timerId = setTimeout(() => reject(new Error(`${label} টাইমআউট হয়েছে (${Math.round(ms / 1000)}s)। ইন্টারনেট বা Firebase কোটা চেক করুন।`)), ms);
+        timerId = setTimeout(() => reject(new Error(`${label} টাইমআউট হয়েছে (${Math.round(ms / 1000)}s)। VPS ডেটাবেজ সংযোগ চেক করুন।`)), ms);
       });
       return Promise.race([promise, timeoutP]).finally(() => {
         if (timerId) clearTimeout(timerId);
@@ -969,14 +1604,17 @@
     function formatFsError(err) {
       const code = String(err?.code || '').toLowerCase();
       const msg = String(err?.message || err || 'Unknown error');
-      if (code.includes('resource-exhausted') || msg.toLowerCase().includes('quota')) {
-        return 'Firebase দৈনিক কোটা পূর্ণ (resource-exhausted)!';
+      if (code === 'already-exists' || msg.includes('ইতিমধ্যে একটি অ্যাকাউন্ট')) {
+        return 'এই ইমেইল দিয়ে ইতিমধ্যে একটি অ্যাকাউন্ট তৈরি আছে!';
       }
-      if (code.includes('permission-denied') || msg.toLowerCase().includes('insufficient permissions')) {
-        return 'Firestore পারমিশন আটকাচ্ছে (permission-denied)!';
+      if (code.includes('permission-denied') || err?.status === 403 || err?.status === 401) {
+        return 'PocketBase API Rules বন্ধ আছে — আগে setup_and_migrate_pb.py স্ক্রিপ্টটি চালান!';
       }
-      if (code.includes('unavailable') || code.includes('deadline-exceeded')) {
-        return 'সার্ভার সংযোগ ধীর বা বিচ্ছিন্ন (' + code + ') — আবার চেষ্টা করুন।';
+      if (code.includes('not-found') && msg.toLowerCase().includes('collection')) {
+        return 'কালেকশন পাওয়া যায়নি — আগে setup_and_migrate_pb.py স্ক্রিপ্টটি চালান!';
+      }
+      if (code.includes('deadline-exceeded') || msg.toLowerCase().includes('failed to fetch') || msg.toLowerCase().includes('networkerror')) {
+        return 'VPS ডেটাবেজের সাথে সংযোগ পাওয়া যায়নি (db.15-235-246-137.sslip.io)!';
       }
       return msg;
     }
@@ -1187,7 +1825,6 @@
     let configuredTrialDomain = 'flowultra.site';
     let configuredPassPrefix = 'FlowUltra';
     let clientsSnapshotArrived = false;
-    let clientsFallbackTimer = null;
 
     let activeResellerTab = 'customers';
     const resDirtyTabs = { customers: false, due: false, checkout: false };
@@ -1198,9 +1835,9 @@
     let resLedgerLoaded = false;
 
     const RES_CACHE_KEYS = {
-      clientsPrefix: 'flow_res_cache_clients_v2_',
-      models: 'flow_res_cache_models_v2',
-      site: 'flow_res_cache_site_v2'
+      clientsPrefix: 'flow_res_pb_clients_v1_',
+      models: 'flow_res_pb_models_v1',
+      site: 'flow_res_pb_site_v1'
     };
 
     function getDocSortMs(u) {
@@ -1426,7 +2063,6 @@
         clearInterval(dueCountdownInterval);
         dueCountdownInterval = null;
       }
-      if (clientsFallbackTimer) { clearTimeout(clientsFallbackTimer); clientsFallbackTimer = null; }
       if (resSecondaryTimer) { clearTimeout(resSecondaryTimer); resSecondaryTimer = null; }
       if (resClientsRenderTimer) { clearTimeout(resClientsRenderTimer); resClientsRenderTimer = null; }
       if (resCacheWriteTimer) { clearTimeout(resCacheWriteTimer); resCacheWriteTimer = null; }
