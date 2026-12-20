@@ -2046,6 +2046,28 @@
     let unsubs = [];
     let dueCountdownInterval = null;
     let isEnforcingOverdue = false;
+    let serverClockOffsetMs = 0;
+    let lastServerTimeSyncAt = 0;
+    let lastEnforceCheckAt = 0;
+
+    function getServerNowMs() {
+      return Date.now() + serverClockOffsetMs;
+    }
+
+    async function syncServerClock(force = false) {
+      if (!force && lastServerTimeSyncAt && (Date.now() - lastServerTimeSyncAt) < 5 * 60 * 1000) return;
+      try {
+        const resp = await fetch(`${PB_URL}/api/health`, { method: 'GET', cache: 'no-store' });
+        const dHdr = resp.headers.get('date');
+        if (dHdr) {
+          const sMs = Date.parse(dHdr);
+          if (!isNaN(sMs) && sMs > 1700000000000) {
+            serverClockOffsetMs = sMs - Date.now();
+            lastServerTimeSyncAt = Date.now();
+          }
+        }
+      } catch (e) {}
+    }
 
     function getResellerTierInfo(r) {
       const t = ((r && r.panelTier) || 'regular').toLowerCase();
@@ -2306,6 +2328,7 @@
         }, err => console.warn('notice listener error:', err)));
       }, 150);
 
+      syncServerClock(true);
       dueCountdownInterval = setInterval(() => {
         if (document.hidden) return;
         updateLiveCountdownTick();
@@ -2335,7 +2358,7 @@
       const tier = getResellerTierInfo(currentReseller);
       const dueBdt = Number(currentReseller.dueAmount ?? 0);
       const remDueBdt = Math.max(0, tier.limitBdt - dueBdt);
-      const isOverdueLocked = currentReseller.blockedReason === 'DUE_OVERDUE_24H' || (dueBdt > 0 && currentReseller.dueDeadline && Date.now() > Number(currentReseller.dueDeadline));
+      const isOverdueLocked = currentReseller.blockedReason === 'DUE_OVERDUE_24H' || (dueBdt > 0 && Number(currentReseller.dueDeadline || 0) > 0 && getServerNowMs() > Number(currentReseller.dueDeadline));
 
       const sideBadge = document.getElementById('side-tier-badge');
       sideBadge.textContent = tier.short;
@@ -2409,6 +2432,8 @@
       } else {
         overdueBanner.classList.add('hidden');
         countdownBanner.classList.add('hidden');
+        const _cdEl = document.getElementById('banner-countdown-timer');
+        if (_cdEl) _cdEl.textContent = '';
         if (btnPaid) btnPaid.disabled = false;
         if (btnTrial) btnTrial.disabled = false;
       }
@@ -2424,10 +2449,12 @@
       const deadline = Number(currentReseller.dueDeadline || 0);
       if (deadline <= 0) return;
       const el = document.getElementById('banner-countdown-timer');
-      const rem = deadline - Date.now();
+      const rem = deadline - getServerNowMs();
       if (rem <= 0) {
-        if (el) el.textContent = 'OVERDUE!';
-        checkAndEnforce24HourDueRule();
+        if (el) el.textContent = 'Checking...';
+        if ((Date.now() - lastEnforceCheckAt) >= 15000) {
+          checkAndEnforce24HourDueRule();
+        }
       } else if (el) {
         el.textContent = `${formatRemainingDuration(rem)} left`;
       }
@@ -2436,21 +2463,38 @@
     /* AUTOMATIC 24-HOUR ENFORCEMENT: Clean block (NO 20% penalty) until Due is Paid */
     async function checkAndEnforce24HourDueRule() {
       if (!currentReseller || isEnforcingOverdue) return;
-      const dueBdt = Number(currentReseller.dueAmount ?? 0);
-      const deadline = Number(currentReseller.dueDeadline || 0);
-
-      if (dueBdt <= 0 || !deadline || Date.now() <= deadline) return;
+      const localDue = Number(currentReseller.dueAmount ?? 0);
+      const localDl = Number(currentReseller.dueDeadline || 0);
+      if (localDue <= 0 || localDl <= 0 || getServerNowMs() <= localDl) return;
       if (currentReseller.blockedReason === 'DUE_OVERDUE_24H') return;
 
       isEnforcingOverdue = true;
+      lastEnforceCheckAt = Date.now();
       try {
-        await db.collection('moderators').doc(currentReseller.id).update({
+        // 1. Always re-fetch fresh server record & clock before enforcing any lock
+        await syncServerClock(true);
+        const freshSnap = await db.collection('moderators').doc(currentReseller.id).get();
+        if (!freshSnap.exists) return;
+        const fresh = { id: freshSnap.id, ...freshSnap.data() };
+        currentReseller = fresh;
+
+        const freshDue = Number(fresh.dueAmount ?? 0);
+        const freshDl = Number(fresh.dueDeadline || 0);
+        const serverNow = getServerNowMs();
+
+        // Abort if due was already cleared, deadline extended, or already locked
+        if (freshDue <= 0 || freshDl <= 0 || serverNow <= freshDl || fresh.blockedReason === 'DUE_OVERDUE_24H' || fresh.active === false) {
+          updateTierAndDueUI();
+          return;
+        }
+
+        await db.collection('moderators').doc(fresh.id).update({
           active: false,
           blockedReason: 'DUE_OVERDUE_24H',
-          overdueAt: Date.now()
+          overdueAt: serverNow
         });
 
-        const custSnap = await db.collection('users').where('createdBy', '==', currentReseller.id).get();
+        const custSnap = await db.collection('users').where('createdBy', '==', fresh.id).get();
         if (!custSnap.empty) {
           const batch = db.batch();
           custSnap.forEach(doc => {
@@ -2459,7 +2503,7 @@
               batch.update(doc.ref, {
                 active: false,
                 blockedByDue: true,
-                blockedAt: Date.now()
+                blockedAt: serverNow
               });
             }
           });
@@ -2560,7 +2604,7 @@
       if (dueBdt <= 0) {
         badge.textContent = 'No Due';
         badge.className = 'text-emerald-400 font-mono font-semibold';
-      } else if (deadline && Date.now() > deadline) {
+      } else if (deadline > 0 && getServerNowMs() > deadline) {
         badge.textContent = '24h Overdue';
         badge.className = 'text-red-400 font-mono font-bold';
       } else {
@@ -3464,10 +3508,23 @@
 
         let txEntry = null;
         if (billingType === 'due') {
-          const curDue = Number(currentReseller.dueAmount ?? 0);
-          const nextDeadline = (curDue > 0 && currentReseller.dueDeadline)
-            ? Number(currentReseller.dueDeadline)
-            : (nowMs + 24 * 60 * 60 * 1000);
+          await syncServerClock(false);
+          const freshModSnap = await withTimeout(
+            db.collection('moderators').doc(currentReseller.id).get(),
+            8000,
+            'বকেয়া যাচাই'
+          );
+          const freshMod = freshModSnap.exists ? (freshModSnap.data() || {}) : currentReseller;
+          const curDue = Number(freshMod.dueAmount ?? 0);
+          const curDl = Number(freshMod.dueDeadline || 0);
+          const serverNow = getServerNowMs();
+          if (curDue + pkg.priceBdt > tier.limitBdt) {
+            showToast(`আপনার ${tier.name}-এর ডিউ লিমিট (৳${tier.limitBdt.toLocaleString()}) অতিক্রম করছে! আগে বকেয়া পরিশোধ করুন।`, true);
+            return;
+          }
+          const nextDeadline = (curDue > 0 && curDl > serverNow)
+            ? curDl
+            : (serverNow + 24 * 60 * 60 * 1000);
           batch.update(db.collection('moderators').doc(currentReseller.id), {
             dueAmount: firebase.firestore.FieldValue.increment(pkg.priceBdt),
             dueDeadline: nextDeadline
@@ -3740,6 +3797,21 @@
         }
       );
     }
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden || !currentReseller) return;
+      syncServerClock(false);
+      db.collection('moderators').doc(currentReseller.id).get().then(snap => {
+        if (!currentReseller || !snap.exists) return;
+        const fresh = { id: snap.id, ...snap.data() };
+        if (fresh.active === false && fresh.blockedReason !== 'DUE_OVERDUE_24H') {
+          handleResellerLogout("সুপার অ্যাডমিন আপনার রিসেলার অ্যাক্সেস বন্ধ করেছেন।");
+          return;
+        }
+        currentReseller = fresh;
+        updateTierAndDueUI();
+      }).catch(() => {});
+    });
 
     checkResellerSession();
     renderIcons();
