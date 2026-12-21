@@ -3,6 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
   <title>Reseller Control Portal - Flow Studio Ultra</title>
   <link rel="icon" type="image/png" id="siteFavicon" href="https://i.ibb.co.com/NnssXTJY/Photoshop-Extension-Image.png" />
   
@@ -972,6 +975,42 @@
       let pbClientId = '';
       let hasConnectedOnce = false;
       let subSyncTimer = null;
+      let subRetryTimer = null;
+      let reconnectTimer = null;
+      let lastSseActivityAt = 0;
+      let sseHealthy = false;
+      let serverClockOffsetMs = 0;
+      let serverClockSynced = false;
+      let fallbackPollBusy = false;
+
+      window.__pbServerNowMs = () => Date.now() + serverClockOffsetMs;
+      window.__pbSyncStatus = () => ({
+        sseHealthy,
+        lastSseActivityAt,
+        serverClockSynced,
+        serverClockOffsetMs
+      });
+
+      function captureServerDate(res) {
+        try {
+          if (!res || !res.headers || !res.headers.get) return;
+          const dHdr = res.headers.get('date');
+          if (!dHdr) return;
+          const sMs = Date.parse(dHdr);
+          if (!isNaN(sMs) && sMs > 1700000000000) {
+            serverClockOffsetMs = sMs - Date.now();
+            serverClockSynced = true;
+          }
+        } catch (e) {}
+      }
+
+      async function syncClockNow() {
+        try {
+          const res = await fetch(`${cleanBase}/api/health`, { method: 'GET', cache: 'no-store' });
+          captureServerDate(res);
+        } catch (e) {}
+      }
+      window.__pbSyncClock = syncClockNow;
 
       function escFilter(v) {
         return String(v ?? '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
@@ -990,9 +1029,11 @@
           if (options.body && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
           const res = await fetch(`${cleanBase}${path}`, {
             ...options,
+            cache: options.cache || 'no-store',
             headers,
             signal: ctrl ? ctrl.signal : undefined
           });
+          captureServerDate(res);
           if (res.status === 204) return null;
           const text = await res.text();
           let data = null;
@@ -1001,7 +1042,6 @@
             const err = new Error((data && (data.message || data.error)) || `PocketBase HTTP ${res.status}`);
             err.status = res.status;
             err.pbData = data;
-            // Detect unique email constraint
             const dStr = JSON.stringify(data || {});
             if (dStr.includes('validation_not_unique') && dStr.includes('email')) {
               err.code = 'already-exists';
@@ -1036,6 +1076,11 @@
         return out;
       }
 
+      function numOrZero(v) {
+        const n = Number(v);
+        return Number.isFinite(n) ? n : 0;
+      }
+
       function recordToSnap(col, rec) {
         const docKey = (rec && (rec.docKey || rec.id)) || '';
         if (rec && rec.id && docKey) {
@@ -1055,7 +1100,7 @@
             id: (rec && (rec.modelId || rec.docKey)) || '',
             name: (rec && rec.name) || '',
             active: rec ? rec.active !== false : true,
-            cost: Number((rec && rec.cost) || 0)
+            cost: numOrZero(rec && rec.cost)
           };
           return {
             id: docKey,
@@ -1065,8 +1110,25 @@
           };
         }
         const out = stripMeta(rec);
-        if (col === 'users' && !Array.isArray(out.activeDevices)) out.activeDevices = [];
-        if (col === 'flow_projects' && !Array.isArray(out.clips)) out.clips = [];
+        if (col === 'users') {
+          if (!Array.isArray(out.activeDevices)) out.activeDevices = [];
+          out.credits = numOrZero(out.credits);
+          out.active = out.active !== false;
+          out.blockedByDue = out.blockedByDue === true;
+          out.blockedByAdmin = out.blockedByAdmin === true;
+          out.isTrial = out.isTrial === true;
+          out.trialDurationHours = numOrZero(out.trialDurationHours) || (out.isTrial ? 1 : 0);
+        } else if (col === 'moderators') {
+          out.dueAmount = numOrZero(out.dueAmount);
+          out.dueDeadline = numOrZero(out.dueDeadline);
+          out.overdueAt = numOrZero(out.overdueAt);
+          if (out.dueLimitBdt !== undefined && out.dueLimitBdt !== null && out.dueLimitBdt !== '') {
+            out.dueLimitBdt = numOrZero(out.dueLimitBdt);
+          }
+          out.active = out.active !== false;
+        } else if (col === 'flow_projects') {
+          if (!Array.isArray(out.clips)) out.clips = [];
+        }
         return {
           id: docKey,
           exists: Boolean(rec),
@@ -1091,11 +1153,12 @@
           if (v === undefined) continue;
           const targetKey = (col === 'models' && k === 'id') ? 'modelId' : k;
           if (v && typeof v === 'object' && v.__pbOp === 'ts') {
-            out[targetKey] = Date.now();
+            out[targetKey] = Math.round(Date.now() + serverClockOffsetMs);
           } else if (v && typeof v === 'object' && v.__pbOp === 'inc') {
             const delta = Number(v.value || 0);
+            if (!Number.isFinite(delta) || delta === 0) continue;
             if (isPatch) {
-              if (delta >= 0) out[`${targetKey}+`] = delta;
+              if (delta > 0) out[`${targetKey}+`] = delta;
               else out[`${targetKey}-`] = Math.abs(delta);
             } else {
               out[targetKey] = delta;
@@ -1113,8 +1176,8 @@
         const next = { ...(baseObj || {}) };
         for (const [k, v] of Object.entries(patchObj || {})) {
           if (v === undefined) continue;
-          if (v && typeof v === 'object' && v.__pbOp === 'ts') next[k] = Date.now();
-          else if (v && typeof v === 'object' && v.__pbOp === 'inc') next[k] = Number(next[k] || 0) + Number(v.value || 0);
+          if (v && typeof v === 'object' && v.__pbOp === 'ts') next[k] = Math.round(Date.now() + serverClockOffsetMs);
+          else if (v && typeof v === 'object' && v.__pbOp === 'inc') next[k] = numOrZero(next[k]) + numOrZero(v.value);
           else next[k] = v;
         }
         return next;
@@ -1198,6 +1261,36 @@
         listener.cb(buildQuerySnap(arr));
       }
 
+      function dispatchRecordEvent(col, action, rec, fallbackDocKey) {
+        const recKey = (rec && (rec.docKey || rec.id)) || fallbackDocKey || '';
+        if (action === 'delete') {
+          if (recKey) pbIdCache.delete(`${col}:${recKey}`);
+        } else if (rec && rec.id && recKey) {
+          pbIdCache.set(`${col}:${recKey}`, rec.id);
+        }
+        for (const l of activeListeners) {
+          if (!l.active || l.col !== col) continue;
+          if (l.isDoc) {
+            if (l.docKey === recKey || (l.pbId && rec && l.pbId === rec.id)) {
+              if (action === 'delete') l.cb(missingSnap(col, l.docKey));
+              else if (rec) l.cb(recordToSnap(col, rec));
+            }
+          } else if (rec) {
+            const docSnap = recordToSnap(col, rec);
+            const d = docSnap.data() || {};
+            if (action === 'delete' || !matchesFilters(d, l.filters)) {
+              if (l.map.has(docSnap.id)) {
+                l.map.delete(docSnap.id);
+                emitQueryListener(l);
+              }
+            } else {
+              l.map.set(docSnap.id, docSnap);
+              emitQueryListener(l);
+            }
+          }
+        }
+      }
+
       async function fetchQueryRecords(col, filters, orders, limit) {
         const flt = buildFilterString(filters);
         const srt = buildSortString(orders);
@@ -1212,7 +1305,6 @@
           return (res && Array.isArray(res.items)) ? res.items : [];
         }
 
-        // Full paginated fetch (never silently truncates above 500 records!)
         let page = 1;
         let totalPages = 1;
         const all = [];
@@ -1230,33 +1322,46 @@
         return all;
       }
 
-      /* ---- Shared PocketBase SSE Realtime Manager (1 connection per tab) ---- */
+      /* ---- Shared PocketBase SSE Realtime Manager + Reliable Polling Fallback ---- */
       function ensureEventSource() {
-        if (eventSource || typeof EventSource === 'undefined') return;
+        if (eventSource && eventSource.readyState !== 2) return;
+        if (typeof EventSource === 'undefined') return;
         try {
+          if (eventSource) {
+            try { eventSource.close(); } catch (e) {}
+            eventSource = null;
+          }
           eventSource = new EventSource(`${cleanBase}/api/realtime`);
           eventSource.addEventListener('PB_CONNECT', async (ev) => {
             try {
               const info = JSON.parse(ev.data || '{}');
               pbClientId = info.clientId || '';
+              lastSseActivityAt = Date.now();
+              sseHealthy = true;
               if (!pbClientId) return;
               await postSubscriptions();
               if (hasConnectedOnce) {
-                // Reconnect recovery: refresh active listeners once
-                for (const l of activeListeners) {
-                  if (l.active) refreshListener(l);
-                }
+                refreshAllActiveListeners();
               }
               hasConnectedOnce = true;
             } catch (e) {}
           });
           eventSource.onerror = () => {
-            // Native EventSource automatically reconnects with backoff
+            sseHealthy = false;
+            if (eventSource && eventSource.readyState === 2) {
+              if (!reconnectTimer) {
+                reconnectTimer = setTimeout(() => {
+                  reconnectTimer = null;
+                  ensureEventSource();
+                }, 4000);
+              }
+            }
           };
           for (const [topic, handler] of topicHandlers.entries()) {
             eventSource.addEventListener(topic, handler);
           }
         } catch (e) {
+          sseHealthy = false;
           console.warn('PocketBase EventSource init error:', e);
         }
       }
@@ -1265,7 +1370,9 @@
         const set = new Set();
         for (const l of activeListeners) {
           if (!l.active) continue;
-          set.add(l.topic || l.col);
+          const t = l.topic || l.col;
+          set.add(t);
+          if (t === l.col) set.add(`${l.col}/*`);
         }
         return Array.from(set);
       }
@@ -1280,6 +1387,11 @@
       async function postSubscriptions() {
         if (!pbClientId) return;
         const subs = getNeededTopics();
+        if (!subs.length) return;
+        for (const t of subs) {
+          const baseCol = t.split('/')[0];
+          ensureTopicHandler(t, baseCol);
+        }
         try {
           await pbFetch('/api/realtime', {
             method: 'POST',
@@ -1287,6 +1399,19 @@
           }, 8000);
         } catch (e) {
           console.warn('PocketBase realtime subscribe error:', e);
+          if (e && e.status === 404 && eventSource) {
+            // Stale clientId -> force reconnect
+            try { eventSource.close(); } catch (err) {}
+            eventSource = null;
+            pbClientId = '';
+            sseHealthy = false;
+            ensureEventSource();
+          } else if (!subRetryTimer) {
+            subRetryTimer = setTimeout(() => {
+              subRetryTimer = null;
+              postSubscriptions();
+            }, 3000);
+          }
         }
       }
 
@@ -1294,37 +1419,13 @@
         if (topicHandlers.has(topic)) return;
         const handler = (ev) => {
           try {
+            lastSseActivityAt = Date.now();
+            sseHealthy = true;
             const payload = JSON.parse(ev.data || '{}');
             const action = payload.action;
             const rec = payload.record;
             if (!rec) return;
-            const recKey = rec.docKey || rec.id;
-            if (action === 'delete') {
-              pbIdCache.delete(`${col}:${recKey}`);
-            } else if (rec.id && recKey) {
-              pbIdCache.set(`${col}:${recKey}`, rec.id);
-            }
-            for (const l of activeListeners) {
-              if (!l.active || l.col !== col) continue;
-              if (l.isDoc) {
-                if (l.docKey === recKey || (l.pbId && l.pbId === rec.id)) {
-                  if (action === 'delete') l.cb(missingSnap(col, l.docKey));
-                  else l.cb(recordToSnap(col, rec));
-                }
-              } else {
-                const docSnap = recordToSnap(col, rec);
-                const d = docSnap.data() || {};
-                if (action === 'delete' || !matchesFilters(d, l.filters)) {
-                  if (l.map.has(docSnap.id)) {
-                    l.map.delete(docSnap.id);
-                    emitQueryListener(l);
-                  }
-                } else {
-                  l.map.set(docSnap.id, docSnap);
-                  emitQueryListener(l);
-                }
-              }
-            }
+            dispatchRecordEvent(col, action, rec);
           } catch (e) {
             console.warn('PocketBase SSE parse error:', e);
           }
@@ -1365,6 +1466,42 @@
         }
       }
 
+      async function refreshAllActiveListeners() {
+        if (fallbackPollBusy) return;
+        fallbackPollBusy = true;
+        try {
+          const list = Array.from(activeListeners).filter(l => l.active);
+          await Promise.allSettled(list.map(l => refreshListener(l)));
+        } finally {
+          fallbackPollBusy = false;
+        }
+      }
+      window.__pbForceRefreshAll = refreshAllActiveListeners;
+
+      // Guaranteed fallback sync loop: keeps credits, validity, blocks, models, and due state live
+      // even when mobile browsers freeze SSE or reverse proxies buffer text/event-stream!
+      setInterval(() => {
+        if (document.hidden || activeListeners.size === 0) return;
+        if (!eventSource || eventSource.readyState === 2) ensureEventSource();
+        refreshAllActiveListeners();
+      }, 12000);
+
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) {
+          ensureEventSource();
+          syncClockNow();
+          refreshAllActiveListeners();
+        }
+      });
+      window.addEventListener('focus', () => {
+        if (!document.hidden) refreshAllActiveListeners();
+      });
+      window.addEventListener('online', () => {
+        ensureEventSource();
+        syncClockNow();
+        refreshAllActiveListeners();
+      });
+
       function makeDocRef(col, docKey) {
         const key = docKey || genDocKey(col);
         return {
@@ -1382,10 +1519,11 @@
                 ? applySettingsOps(existing ? existing.data : {}, data)
                 : applySettingsOps({}, data);
               if (existing) {
-                await pbFetch(`/api/collections/settings/records/${encodeURIComponent(existing.id)}`, {
+                const updated = await pbFetch(`/api/collections/settings/records/${encodeURIComponent(existing.id)}`, {
                   method: 'PATCH',
                   body: JSON.stringify({ docKey: key, data: nextData })
                 });
+                if (updated) dispatchRecordEvent(col, 'update', updated);
                 return;
               }
               try {
@@ -1393,14 +1531,15 @@
                   method: 'POST',
                   body: JSON.stringify({ docKey: key, data: nextData })
                 });
-                if (created && created.id) pbIdCache.set(`${col}:${key}`, created.id);
+                if (created) dispatchRecordEvent(col, 'create', created);
               } catch (e) {
                 const retry = await findRecordByDocKey(col, key);
                 if (retry) {
-                  await pbFetch(`/api/collections/settings/records/${encodeURIComponent(retry.id)}`, {
+                  const updated = await pbFetch(`/api/collections/settings/records/${encodeURIComponent(retry.id)}`, {
                     method: 'PATCH',
                     body: JSON.stringify({ docKey: key, data: merge ? applySettingsOps(retry.data, data) : nextData })
                   });
+                  if (updated) dispatchRecordEvent(col, 'update', updated);
                   return;
                 }
                 throw e;
@@ -1409,10 +1548,11 @@
             }
             if (existing) {
               const body = encodeWritePayload(col, data, merge);
-              await pbFetch(`/api/collections/${encodeURIComponent(col)}/records/${encodeURIComponent(existing.id)}`, {
+              const updated = await pbFetch(`/api/collections/${encodeURIComponent(col)}/records/${encodeURIComponent(existing.id)}`, {
                 method: 'PATCH',
                 body: JSON.stringify(body)
               });
+              if (updated) dispatchRecordEvent(col, 'update', updated);
               return;
             }
             const body = { docKey: key, ...encodeWritePayload(col, data, false) };
@@ -1421,15 +1561,16 @@
                 method: 'POST',
                 body: JSON.stringify(body)
               });
-              if (created && created.id) pbIdCache.set(`${col}:${key}`, created.id);
+              if (created) dispatchRecordEvent(col, 'create', created);
             } catch (e) {
               if (e && e.code !== 'already-exists') {
                 const retry = await findRecordByDocKey(col, key);
                 if (retry) {
-                  await pbFetch(`/api/collections/${encodeURIComponent(col)}/records/${encodeURIComponent(retry.id)}`, {
+                  const updated = await pbFetch(`/api/collections/${encodeURIComponent(col)}/records/${encodeURIComponent(retry.id)}`, {
                     method: 'PATCH',
                     body: JSON.stringify(encodeWritePayload(col, data, merge))
                   });
+                  if (updated) dispatchRecordEvent(col, 'update', updated);
                   return;
                 }
               }
@@ -1445,17 +1586,19 @@
             }
             if (col === 'settings') {
               const nextData = applySettingsOps(existing.data, data);
-              await pbFetch(`/api/collections/settings/records/${encodeURIComponent(existing.id)}`, {
+              const updated = await pbFetch(`/api/collections/settings/records/${encodeURIComponent(existing.id)}`, {
                 method: 'PATCH',
                 body: JSON.stringify({ data: nextData })
               });
+              if (updated) dispatchRecordEvent(col, 'update', updated);
               return;
             }
             const body = encodeWritePayload(col, data, true);
-            await pbFetch(`/api/collections/${encodeURIComponent(col)}/records/${encodeURIComponent(existing.id)}`, {
+            const updated = await pbFetch(`/api/collections/${encodeURIComponent(col)}/records/${encodeURIComponent(existing.id)}`, {
               method: 'PATCH',
               body: JSON.stringify(body)
             });
+            if (updated) dispatchRecordEvent(col, 'update', updated);
           },
           async delete() {
             const existing = await findRecordByDocKey(col, key);
@@ -1463,7 +1606,7 @@
             await pbFetch(`/api/collections/${encodeURIComponent(col)}/records/${encodeURIComponent(existing.id)}`, {
               method: 'DELETE'
             });
-            pbIdCache.delete(`${col}:${key}`);
+            dispatchRecordEvent(col, 'delete', { id: existing.id, docKey: key }, key);
           },
           onSnapshot(cb, errCb) {
             const listener = {
@@ -1471,7 +1614,7 @@
               isDoc: true,
               docKey: key,
               pbId: pbIdCache.get(`${col}:${key}`) || '',
-              topic: col, // fallback until pbId resolved
+              topic: col,
               cb,
               errCb,
               active: true
@@ -1479,6 +1622,7 @@
             if (listener.pbId) listener.topic = `${col}/${listener.pbId}`;
             activeListeners.add(listener);
             ensureTopicHandler(listener.topic, col);
+            ensureTopicHandler(`${col}/*`, col);
             ensureEventSource();
             scheduleSubscriptionSync();
             refreshListener(listener);
@@ -1530,6 +1674,7 @@
             };
             activeListeners.add(listener);
             ensureTopicHandler(col, col);
+            ensureTopicHandler(`${col}/*`, col);
             ensureEventSource();
             scheduleSubscriptionSync();
             refreshListener(listener);
@@ -1562,7 +1707,6 @@
                 }
               }
             } catch (err) {
-              // Best-effort cleanup of newly created docs in failed batch
               for (const cr of createdRefs) {
                 try { await cr.delete(); } catch (e) {}
               }
@@ -2001,7 +2145,8 @@
         clientsSnapshotArrived = true;
         scheduleCacheSaveClients(currentReseller.id);
         renderMyClients(document.getElementById('search-my-users').value);
-        updateResSyncBadge(`Live • ${myClients.length} Users`, 'live');
+        const _rs = typeof window.__pbSyncStatus === 'function' ? window.__pbSyncStatus() : { sseHealthy: true };
+        updateResSyncBadge(`${_rs.sseHealthy ? 'Live SSE' : 'Auto-Sync'} • ${myClients.length} Users`, 'live');
         showToast('কাস্টমার লিস্ট রিফ্রেশ হয়েছে!');
       } catch(err) {
         updateResSyncBadge('Sync Error', 'error');
@@ -2051,22 +2196,16 @@
     let lastEnforceCheckAt = 0;
 
     function getServerNowMs() {
+      if (typeof window.__pbServerNowMs === 'function') return window.__pbServerNowMs();
       return Date.now() + serverClockOffsetMs;
     }
 
     async function syncServerClock(force = false) {
       if (!force && lastServerTimeSyncAt && (Date.now() - lastServerTimeSyncAt) < 5 * 60 * 1000) return;
-      try {
-        const resp = await fetch(`${PB_URL}/api/health`, { method: 'GET', cache: 'no-store' });
-        const dHdr = resp.headers.get('date');
-        if (dHdr) {
-          const sMs = Date.parse(dHdr);
-          if (!isNaN(sMs) && sMs > 1700000000000) {
-            serverClockOffsetMs = sMs - Date.now();
-            lastServerTimeSyncAt = Date.now();
-          }
-        }
-      } catch (e) {}
+      if (typeof window.__pbSyncClock === 'function') {
+        await window.__pbSyncClock();
+        lastServerTimeSyncAt = Date.now();
+      }
     }
 
     function getResellerTierInfo(r) {
@@ -2358,7 +2497,7 @@
       const tier = getResellerTierInfo(currentReseller);
       const dueBdt = Number(currentReseller.dueAmount ?? 0);
       const remDueBdt = Math.max(0, tier.limitBdt - dueBdt);
-      const isOverdueLocked = currentReseller.blockedReason === 'DUE_OVERDUE_24H' || (dueBdt > 0 && Number(currentReseller.dueDeadline || 0) > 0 && getServerNowMs() > Number(currentReseller.dueDeadline));
+      const isOverdueLocked = currentReseller.blockedReason === 'DUE_OVERDUE_24H' && dueBdt > 0;
 
       const sideBadge = document.getElementById('side-tier-badge');
       sideBadge.textContent = tier.short;
@@ -2445,78 +2584,43 @@
     function updateLiveCountdownTick() {
       if (!currentReseller) return;
       const dueBdt = Number(currentReseller.dueAmount ?? 0);
-      if (dueBdt <= 0) return;
       const deadline = Number(currentReseller.dueDeadline || 0);
-      if (deadline <= 0) return;
-      const el = document.getElementById('banner-countdown-timer');
-      const rem = deadline - getServerNowMs();
-      if (rem <= 0) {
-        if (el) el.textContent = 'Checking...';
-        if ((Date.now() - lastEnforceCheckAt) >= 15000) {
-          checkAndEnforce24HourDueRule();
+      if (dueBdt > 0 && deadline > 0) {
+        const el = document.getElementById('banner-countdown-timer');
+        const rem = deadline - getServerNowMs();
+        if (rem <= 0) {
+          if (el) el.textContent = 'OVERDUE!';
+        } else if (el) {
+          el.textContent = `${formatRemainingDuration(rem)} left`;
         }
-      } else if (el) {
-        el.textContent = `${formatRemainingDuration(rem)} left`;
+      }
+      if (activeResellerTab === 'customers') {
+        document.querySelectorAll('[data-res-val-uid]').forEach(el => {
+          const uid = el.getAttribute('data-res-val-uid');
+          const c = myClients.find(x => x.id === uid);
+          if (!c) return;
+          const v = calcValidity(c.expiryDate, c.isTrial);
+          if (v.expired) {
+            el.className = 'px-2 py-0.5 rounded-full text-[10px] font-semibold bg-red-950 text-red-400 border border-red-900';
+            el.textContent = 'Expired';
+          } else {
+            el.textContent = v.text;
+          }
+        });
       }
     }
 
     /* AUTOMATIC 24-HOUR ENFORCEMENT: Clean block (NO 20% penalty) until Due is Paid */
+    const ENFORCE_DUE_BLOCK_IN_BROWSER = false; // Server-side VPS watchdog enforces locks safely using VPS clock
+
     async function checkAndEnforce24HourDueRule() {
-      if (!currentReseller || isEnforcingOverdue) return;
+      if (!currentReseller || !ENFORCE_DUE_BLOCK_IN_BROWSER) return;
+      if (isEnforcingOverdue) return;
       const localDue = Number(currentReseller.dueAmount ?? 0);
       const localDl = Number(currentReseller.dueDeadline || 0);
       if (localDue <= 0 || localDl <= 0 || getServerNowMs() <= localDl) return;
       if (currentReseller.blockedReason === 'DUE_OVERDUE_24H') return;
-
-      isEnforcingOverdue = true;
-      lastEnforceCheckAt = Date.now();
-      try {
-        // 1. Always re-fetch fresh server record & clock before enforcing any lock
-        await syncServerClock(true);
-        const freshSnap = await db.collection('moderators').doc(currentReseller.id).get();
-        if (!freshSnap.exists) return;
-        const fresh = { id: freshSnap.id, ...freshSnap.data() };
-        currentReseller = fresh;
-
-        const freshDue = Number(fresh.dueAmount ?? 0);
-        const freshDl = Number(fresh.dueDeadline || 0);
-        const serverNow = getServerNowMs();
-
-        // Abort if due was already cleared, deadline extended, or already locked
-        if (freshDue <= 0 || freshDl <= 0 || serverNow <= freshDl || fresh.blockedReason === 'DUE_OVERDUE_24H' || fresh.active === false) {
-          updateTierAndDueUI();
-          return;
-        }
-
-        await db.collection('moderators').doc(fresh.id).update({
-          active: false,
-          blockedReason: 'DUE_OVERDUE_24H',
-          overdueAt: serverNow
-        });
-
-        const custSnap = await db.collection('users').where('createdBy', '==', fresh.id).get();
-        if (!custSnap.empty) {
-          const batch = db.batch();
-          custSnap.forEach(doc => {
-            const u = doc.data() || {};
-            if (u.active !== false) {
-              batch.update(doc.ref, {
-                active: false,
-                blockedByDue: true,
-                blockedAt: serverNow
-              });
-            }
-          });
-          await batch.commit();
-        }
-
-        showToast('২৪ ঘণ্টা অতিক্রান্ত! বকেয়া পরিশোধ না করা পর্যন্ত প্যানেল ও কাস্টমার অ্যাকাউন্ট ব্লক হয়েছে।', true);
-        switchResellerTab('checkout');
-      } catch (e) {
-        console.error('24h due enforcement error:', e);
-      } finally {
-        isEnforcingOverdue = false;
-      }
+      isEnforcingOverdue = false;
     }
 
     /* ==================== CHECKOUT PAGE LOGIC ==================== */
@@ -2754,14 +2858,16 @@
       if (!expStr) return { text: 'Lifetime', expired: false };
       const exp = parseExpiryDate(expStr);
       if (!exp) return { text: 'Lifetime', expired: false };
-      const diff = exp - new Date();
+      const diff = exp.getTime() - getServerNowMs();
       if (diff <= 0) return { text: 'Expired', expired: true };
 
       if (isTrial || diff < 24 * 60 * 60 * 1000) {
-        const hrs = Math.floor(diff / (1000 * 60 * 60));
-        const mins = Math.ceil((diff % (1000 * 60 * 60)) / (1000 * 60));
-        if (hrs > 0) return { text: `${hrs}h ${mins}m Left`, expired: false };
-        return { text: `${mins}m Left`, expired: false };
+        const totalSec = Math.floor(diff / 1000);
+        const hrs = Math.floor(totalSec / 3600);
+        const mins = Math.floor((totalSec % 3600) / 60);
+        const secs = totalSec % 60;
+        if (hrs > 0) return { text: `${hrs}h ${String(mins).padStart(2, '0')}m ${String(secs).padStart(2, '0')}s Left`, expired: false };
+        return { text: `${mins}m ${String(secs).padStart(2, '0')}s Left`, expired: false };
       }
 
       return { text: `${Math.ceil(diff / (1000 * 60 * 60 * 24))}d Left`, expired: false };
@@ -2870,7 +2976,7 @@
             : 'Expired';
           statusBadgeHtml = `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-red-950 text-red-400 border border-red-900">${blkText}</span>`;
         } else {
-          statusBadgeHtml = `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${c.isTrial ? 'bg-cyan-950 text-cyan-300 border border-cyan-800' : 'bg-emerald-950 text-emerald-400 border border-emerald-900'}">${escHtml(v.text)}</span>`;
+          statusBadgeHtml = `<span data-res-val-uid="${escHtml(c.id)}" class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${c.isTrial ? 'bg-cyan-950 text-cyan-300 border border-cyan-800' : 'bg-emerald-950 text-emerald-400 border border-emerald-900'}">${escHtml(v.text)}</span>`;
         }
 
         const safeId = escHtml(c.id);
