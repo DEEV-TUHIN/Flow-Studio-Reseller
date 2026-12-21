@@ -2200,6 +2200,15 @@
       return Date.now() + serverClockOffsetMs;
     }
 
+    function isResellerDueOverdue(r) {
+      if (!r) return false;
+      const dueBdt = Number(r.dueAmount ?? 0);
+      if (dueBdt <= 0) return false;
+      if (r.blockedReason === 'DUE_OVERDUE_24H') return true;
+      const dl = Number(r.dueDeadline || 0);
+      return dl > 0 && getServerNowMs() >= dl;
+    }
+
     async function syncServerClock(force = false) {
       if (!force && lastServerTimeSyncAt && (Date.now() - lastServerTimeSyncAt) < 5 * 60 * 1000) return;
       if (typeof window.__pbSyncClock === 'function') {
@@ -2497,7 +2506,7 @@
       const tier = getResellerTierInfo(currentReseller);
       const dueBdt = Number(currentReseller.dueAmount ?? 0);
       const remDueBdt = Math.max(0, tier.limitBdt - dueBdt);
-      const isOverdueLocked = currentReseller.blockedReason === 'DUE_OVERDUE_24H' && dueBdt > 0;
+      const isOverdueLocked = isResellerDueOverdue(currentReseller);
 
       const sideBadge = document.getElementById('side-tier-badge');
       sideBadge.textContent = tier.short;
@@ -2590,6 +2599,10 @@
         const rem = deadline - getServerNowMs();
         if (rem <= 0) {
           if (el) el.textContent = 'OVERDUE!';
+          const _ovB = document.getElementById('overdue-lock-banner');
+          if (_ovB && _ovB.classList.contains('hidden')) {
+            updateTierAndDueUI();
+          }
         } else if (el) {
           el.textContent = `${formatRemainingDuration(rem)} left`;
         }
@@ -3192,7 +3205,7 @@
     }
 
     function openCreateTrialModal() {
-      if (currentReseller?.blockedReason === 'DUE_OVERDUE_24H') {
+      if (isResellerDueOverdue(currentReseller)) {
         showToast('২৪ ঘণ্টার বকেয়া পরিশোধ না করা পর্যন্ত নতুন অ্যাকাউন্ট খোলা যাবে না!', true);
         return;
       }
@@ -3211,7 +3224,7 @@
     }
 
     function openCreateClientModal() {
-      if (currentReseller?.blockedReason === 'DUE_OVERDUE_24H') {
+      if (isResellerDueOverdue(currentReseller)) {
         showToast('২৪ ঘণ্টার বকেয়া পরিশোধ না করা পর্যন্ত নতুন অ্যাকাউন্ট খোলা যাবে না!', true);
         return;
       }
@@ -3242,7 +3255,7 @@
     function openUpgradeTrialModal(uid) {
       const c = myClients.find(x => x.id === uid);
       if (!c) return;
-      if (currentReseller?.blockedReason === 'DUE_OVERDUE_24H') {
+      if (isResellerDueOverdue(currentReseller)) {
         showToast('আগে ২৪ ঘণ্টার বকেয়া পরিশোধ করুন!', true);
         return;
       }
@@ -3284,7 +3297,7 @@
     function openRenewPackageModal(uid) {
       const c = myClients.find(x => x.id === uid);
       if (!c) return;
-      if (currentReseller?.blockedReason === 'DUE_OVERDUE_24H') {
+      if (isResellerDueOverdue(currentReseller)) {
         showToast('আগে ২৪ ঘণ্টার বকেয়া পরিশোধ করুন!', true);
         return;
       }
@@ -3624,6 +3637,12 @@
           const curDue = Number(freshMod.dueAmount ?? 0);
           const curDl = Number(freshMod.dueDeadline || 0);
           const serverNow = getServerNowMs();
+          if (freshMod.active === false || freshMod.blockedReason === 'DUE_OVERDUE_24H' || (curDue > 0 && curDl > 0 && serverNow >= curDl)) {
+            currentReseller = { id: freshModSnap.id || currentReseller.id, ...freshMod };
+            updateTierAndDueUI();
+            showToast('২৪ ঘণ্টার বকেয়া পরিশোধ না করা পর্যন্ত নতুন ডিউ অ্যাকাউন্ট খোলা যাবে না!', true);
+            return;
+          }
           if (curDue + pkg.priceBdt > tier.limitBdt) {
             showToast(`আপনার ${tier.name}-এর ডিউ লিমিট (৳${tier.limitBdt.toLocaleString()}) অতিক্রম করছে! আগে বকেয়া পরিশোধ করুন।`, true);
             return;
@@ -3729,7 +3748,7 @@
         showToast('নতুন ডিরেক্ট-পেমেন্ট অ্যাকাউন্ট অ্যাডমিন ভেরিফাই না করা পর্যন্ত আনব্লক করা যাবে না!', true);
         return;
       }
-      if (nextActive && c.blockedByDue === true && currentReseller?.blockedReason === 'DUE_OVERDUE_24H') {
+      if (nextActive && c.blockedByDue === true && isResellerDueOverdue(currentReseller)) {
         showToast('২৪ ঘণ্টার বকেয়া পরিশোধ করলে এই অ্যাকাউন্ট স্বয়ংক্রিয়ভাবে আনব্লক হবে!', true);
         return;
       }
